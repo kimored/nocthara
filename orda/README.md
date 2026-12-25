@@ -1,0 +1,4 @@
+# NOCTHARA Orda V5 (cloud)
+The campaign under game/ is untouched. The overlay contains the V4 test build recovered from the owner's Android APK and V5 changes; recovered scripts lack the original comments. The separate build directory is created with `python3 orda/prepare.py`.
+Use Godot 4.8, import the generated project, and export the Android preset. Package: com.nocthara.v005. V5 targets 30/60/120 FPS depending on device; a 120Hz display mode is required for 120 unique visible frames.
+Optimization: lighter Guard mesh, staggered AI and distant locomotion, narrower shadow budgets, reduced MSAA on mobile at 120 FPS, adaptive GPU scaling, reduced HUD updates and hitstop, elapsed-time diagnostics and no player ground circle. Skill effects retained. Headless smoke test: completed one run, then verified loss; fixed 120 FPS simulation is not an Android performance benchmark. Resource cleanup warnings remain at exit.

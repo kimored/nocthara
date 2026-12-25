@@ -1,0 +1,688 @@
+extends Run
+
+const CARDS:= [
+	["Eco del passo", "Schivata perfetta\nEvoca una copia per 2 s"],
+	["Fiala rotta", "Quarto colpo a segno\nLascia veleno per 3 s"],
+	["Filo teso", "Scatta tra i nemici\nLa scia ferisce per 2 s"],
+	["Ago verde", "Dopo lo scatto\nIl primo colpo avvelena"]
+]
+const GOALS:= ["Elimina 12 guardie", "Abbatti l'arciere prima del terzo tiro", "Schiva 2 colpi del colosso"]
+var reserves:= {"skeleton": [], "archer": [], "golem": []}
+var pool_count:= 0
+var activations:= 0
+var spawn_max_ms:= 0.0
+var spawn_frame_peak:= 0.0
+var last_spawn:= -10.0
+var pending_guards:= 0
+var next_spawn_at:= 0.0
+var stage:= 0
+var strikes:= 0
+var dodge_started:= -5.0
+var elapsed:= 0.0
+var next_group:= 0.0
+var focus_enemy: Enemy
+var shots:= 0
+var avoided:= 0
+var goals:= 0
+var success:= false
+var playing:= false
+var realtime:= 0.0
+var fps_window:= 0.0
+var fps_samples:= 0
+var hint_clock:= 0.0
+var suggested:= ""
+var adaptive_scale:= -1.0
+var measure_t:= 0.0
+var wall_last_us := 0
+var measured_frames := 0
+var measured_physics := 0
+var samples_enemy_ms := 0.0
+var samples_anim_ms := 0.0
+var timing_samples := 0
+var gpu_recent_ms := 0.0
+var measured_hz := 0.0
+var scale_cooldown := 0.0
+var scale_overload := 0
+var scale_headroom := 0
+var cpu_render_sum:= 0.0
+var gpu_render_sum:= 0.0
+var process_sum:= 0.0
+var phys_sum:= 0.0
+var render_samples:= 0
+var tri_peak:= 0
+var draw_peak:= 0
+var resting:= false
+var special_spawned:= false
+var powers:= []
+var frames: Array[float] = []
+var high:= 0.0
+var empty:= 0
+var perfects:= 0
+var smoke_time:= -10.0
+var reward_time:= -10.0
+var venom:= false
+var spawn_rng:= RandomNumberGenerator.new()
+var overlay: Control
+var panel: ColorRect
+var offer:= []
+var test_clock:= 0.0
+var test_step:= 0
+var test:= "--orda-test" in OS.get_cmdline_user_args() and OS.has_feature("editor")
+var tally:= {}
+var next_text:= 0.0
+var report:= ""
+var cue:= ""
+var cue_until:= 0.0
+
+
+func prepare_pool() -> void:
+	player.control = false
+	for k in reserves:
+		var count:= 44 if k == "skeleton" else 1
+		for i in count:
+			var e:= Enemy.new()
+			e.setup(k, ml)
+			e.position = player.position + Vector3(0, 0, -2)
+			add_child(e)
+			e.set_meta("orda_base", [e.max_hp, e.dmg, e.poise])
+			e.died.connect(_on_kill)
+			e.dead = true
+			e.collision_layer = 0
+			e.collision_mask = 0
+			e.process_mode = Node.PROCESS_MODE_DISABLED
+			if i == 0:
+				e.rig.ap.advance(0)
+				await get_tree().process_frame
+				await get_tree().process_frame
+			release_enemy(e, true)
+			pool_count += 1
+			if i % 2 == 0: await get_tree().process_frame
+		for action in ["alert", "attack", "death"]:
+			Audio._get_stream("%s_%s" % [DB.enemies[k].sfx, action])
+	for sound in ["hit_bone", "hit_stone", "hit_flesh", "hit_metal", "swing", "crit", "bow", "dodge", "perfect", "smoke", "teleport", "ult", "hurt", "blast"]:
+		Audio._get_stream(sound)
+	await VFX.preload_orda_particles(player.center())
+	print("ORDA POOL ready ", pool_count)
+
+func release_enemy(e: Enemy, fresh:= false) -> void:
+	if not is_instance_valid(e) or reserves[e.id].has(e): return
+	e.dead = true
+	e.hide()
+	e.collision_layer = 0
+	e.collision_mask = 0
+	e.process_mode = Node.PROCESS_MODE_DISABLED
+	if player.target == e: player.target = null
+	e.set_meta("orda_ready", stat.t + (0.0 if fresh else 1.5))
+	reserves[e.id].append(e)
+
+func spawn(k: String, p: Vector3, el:= "", summoned:= false) -> Enemy:
+	if not reserves.has(k) or el != "": return null
+	var e: Enemy
+	for candidate in reserves[k]:
+		if float(candidate.get_meta("orda_ready")) <= stat.t:
+			e = candidate
+			break
+	if not is_instance_valid(e): return null
+	var started:= Time.get_ticks_usec()
+	reserves[k].erase(e)
+	var base: Array = e.get_meta("orda_base")
+	e.max_hp = base[0]
+	e.hp = e.max_hp
+	e.dmg = base[1]
+	e.poise = base[2]
+	e.state = Enemy.S.PATROL
+	e.st_t = 0.0
+	e.st.clear()
+	e.atk.clear()
+	e.hits.clear()
+	e.tele.clear()
+	e.path.clear()
+	e.cds.clear()
+	for a in e.D.get("atk", []): e.cds.append(randf() * float(a.cd) * 0.5)
+	e.global_position = Vector3(p.x, 0, p.z)
+	e.home = e.global_position
+	e.goal = e.home
+	e.room = layout.room_at(p)
+	e.path_t = 0.0
+	e.think = randf() * 0.3
+	e.alert = 0.0
+	e.los = false
+	e.circ = 1.0 if randf() < 0.5 else -1.0
+	e.yaw = randf() * TAU
+	e.walk = 0.0
+	e.shield = 0.0
+	e.regen = 0.0
+	e.untargetable = false
+	e.summoned = summoned
+	e.knock = Vector3.ZERO
+	e.velocity = Vector3.ZERO
+	e._flash = 0.0
+	e._flash_ms = 0
+	for key in ["bar", "acc", "smoked", "back_at"]:
+		if e.has_meta(key): e.remove_meta(key)
+	e.rig.param("dissolve", 0.0)
+	e.rig.param("flash", Color(1, 1, 1, 0))
+	e.rig.param("smear", Vector3.ZERO)
+	e.rig.position = Vector3.ZERO
+	e.rig.rotation.y = e.yaw
+	e.rig._model.scale = Vector3.ONE
+	e.rig.squash = 0.0
+	e.rig._lp = Vector3.INF
+	e.rig._sm = Vector3.ZERO
+	e.rig._vel = Vector3.ZERO
+	e.rig._acc = 0.0
+	e.rig.skip = 1
+	e.rig.v5_pose_clock = float(e.get_instance_id() % 17) / 17.0 / 30.0
+	e.v5_separation = Vector3.ZERO
+	e.rig.ap.stop()
+	e.rig.cur = ""
+	e.rig.play("idle", 0.0)
+	e.rig.ap.advance(0)
+	e.dead = false
+	e.process_mode = Node.PROCESS_MODE_INHERIT
+	e.collision_layer = 4
+	e.collision_mask = 1
+	e.rig.set_process(true)
+	e.rig.show()
+	e.show()
+	e.reset_physics_interpolation()
+	enemies.append(e)
+	if summoned: e.rise()
+	activations += 1
+	last_spawn = stat.t
+	spawn_max_ms = maxf(spawn_max_ms, (Time.get_ticks_usec() - started) / 1000.0)
+	return e
+
+func begin_trial() -> void:
+	spawn_rng.seed = 741
+	if DisplayServer.get_name() != "headless":
+		RenderingServer.viewport_set_measure_render_time(get_viewport().get_viewport_rid(), true)
+	var arena: Dictionary = layout.rooms[0]
+	for q in layout.rooms:
+		if q.kind == "boss": arena = q
+		state[q.id].spawned = true
+		state[q.id].cleared = true
+	room = arena.id
+	seal = room
+	_in = arena.c
+	player.global_position = _in
+	player.reset_physics_interpolation()
+	cam.snap()
+	queue.clear()
+	for u in usables: u.queue_free()
+	usables.clear()
+	hz.process_mode = Node.PROCESS_MODE_DISABLED
+	overlay = Control.new()
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	overlay.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	Game.hud.root.add_child(overlay)
+	overlay.draw.connect(draw_trial)
+	print("ORDA ready ", room, " ", arena.r, " hp ", player.hp)
+	launch()
+	if "--orda-ui-test" in OS.get_cmdline_user_args() and OS.has_feature("editor"): test_settings.call_deferred()
+	if "--orda-perf-test" in OS.get_cmdline_user_args() and OS.has_feature("editor"): perf_sample.call_deferred()
+
+func launch() -> void:
+	if panel:
+		panel.queue_free()
+		panel = null
+	get_tree().paused = false
+	Hub.clear()
+	Hub.enabled = true
+	elapsed = 0
+	next_group = 0
+	pending_guards = 0
+	next_spawn_at = 0
+	success = false
+	focus_enemy = null
+	special_spawned = false
+	resting = false
+	playing = true
+	wall_last_us = 0
+	player.control = true
+	if stage > 0: special()
+	if test:
+		Engine.time_scale = 1
+		Hub.bot = {"skip": true, "attack": not Game.has_meta("retry_test")}
+
+func special() -> void:
+	var pos = location()
+	if pos == null: return
+	focus_enemy = spawn("archer" if stage == 1 else "golem", pos)
+	if not is_instance_valid(focus_enemy): return
+	special_spawned = true
+	focus_enemy.alert = 100
+	focus_enemy.max_hp *= 1.5 if stage == 1 else 4.0
+	focus_enemy.hp = focus_enemy.max_hp
+	print("ORDA special ", focus_enemy.id)
+
+func location():
+	for i in 48:
+		var angle:= spawn_rng.randf_range(0, TAU)
+		var q:= player.global_position + Vector3(cos(angle), 0, sin(angle)) * spawn_rng.randf_range(5.2, 9.0)
+		if layout.room_at(q) != room or layout.solid(q) or layout.muro(player.global_position, q): continue
+		var ok:= true
+		for e in enemies:
+			if e.global_position.distance_squared_to(q) < 1:
+				ok = false
+				break
+		if ok: return q
+	return null
+
+func retire() -> void:
+	for shot in Projectile.pool:
+		if is_instance_valid(shot) and shot.on: shot.off()
+	for e in enemies:
+		e.interrupt()
+		release_enemy(e)
+	enemies.clear()
+	cells.clear()
+	tokens.clear()
+	tally.clear()
+	player.skills.fields.clear()
+	player.skills.whirls.clear()
+	player.act = {}
+	player.velocity = Vector3.ZERO
+
+func _physics_process(dt: float) -> void:
+	if not playing: return
+	super(dt)
+	measured_physics += 1
+	elapsed += realtime
+	realtime = 0.0
+	if test and not Game.has_meta("retry_test"):
+		test_clock -= dt
+		if test_clock <= 0:
+			test_clock = 1.4
+			Hub.press(["dodge", "skill1", "skill2", "skill3", "ult"][test_step % 5])
+			test_step += 1
+	if player.tier >= 3: high += dt
+	if stage > 0 and not special_spawned and elapsed < 50: special()
+	if stage == 2 and elapsed >= 54 and next_group < 100:
+		retire()
+		player.cds.erase("eclipse")
+		player.energy = player.s.energy
+		next_group = 101
+		pending_guards = 30
+		next_spawn_at = elapsed
+	var rush:= next_group > 100
+	if not rush and elapsed >= next_group and elapsed < 51:
+		pending_guards = mini(5, 20 - enemies.size())
+		next_group = elapsed + 5.5
+	if pending_guards > 0 and elapsed >= next_spawn_at and ((not rush and elapsed < 52) or (rush and elapsed < 56)):
+		var cap:= 30 if rush else 20
+		next_spawn_at = elapsed + (0.065 if rush else 0.12)
+		if enemies.size() < cap:
+			var q = location()
+			if q != null:
+				var e:= spawn("skeleton", q)
+				if is_instance_valid(e):
+					pending_guards -= 1
+					e.alert = 99
+					e.dmg *= 0.48
+					e.max_hp *= 0.27 if rush else 0.76
+					e.hp = e.max_hp
+		else:
+			pending_guards = 0
+	if elapsed >= 53 and stage < 2 and not resting:
+		resting = true
+		retire()
+	if resting: player.fz_t = maxf(player.fz_t, 0.1)
+	if elapsed >= 60:
+		playing = false
+		retire()
+		if stage == 2: finish(goals >= 2)
+		else: present(false)
+
+func _process(dt: float) -> void:
+	super(dt)
+	if not playing: return
+	var now := Time.get_ticks_usec()
+	var real_dt := maxf(0.0001, float(now - wall_last_us) / 1000000.0) if wall_last_us > 0 else dt
+	wall_last_us = now
+	# Fixed-step editor tests intentionally use the simulated clock only.
+	if test or DisplayServer.get_name() == "headless":
+		real_dt = dt / maxf(0.001, Engine.time_scale)
+	realtime += minf(real_dt, 0.25)
+	frames.append(real_dt)
+	measured_frames += 1
+	if stat.t - last_spawn < 0.2: spawn_frame_peak = maxf(spawn_frame_peak, real_dt * 1000.0)
+	update_fps_budget(real_dt)
+	measure_t += real_dt
+	if measure_t >= 1.0:
+		measure_t = 0.0
+		collect_measurement()
+	hint_clock -= real_dt
+	overlay.queue_redraw()
+	if stat.t >= next_text:
+		next_text = stat.t + 0.35
+		var shown:= 0
+		for id in tally:
+			var item: Array = tally[id]
+			popup(item[0], str(roundi(item[1])), Color.WHITE, 0.8)
+			shown += 1
+			if shown == 3: break
+		tally.clear()
+
+func dmg_number(e: Enemy, n: float, _o: Dictionary) -> void:
+	var id:= e.get_instance_id()
+	if not tally.has(id): tally[id] = [e.center(), 0.0]
+	tally[id][1] += n
+	if e == focus_enemy: e.set_meta("bar", 3.0)
+
+func ask_token(e: Enemy, ranged: bool) -> bool:
+	if ranged and not Rect2(Vector2.ZERO, get_viewport().get_visible_rect().size).grow(-25).has_point(cam.unproject_position(e.center())): return false
+	if not playing or token_cd > 0 or tokens.size() >= 2: return false
+	if e.id == "skeleton" and tokens.values().has(false): return false
+	tokens[e] = e.id != "skeleton"
+	token_cd = 0.48
+	return true
+
+func complete() -> void:
+	if success: return
+	success = true
+	goals += 1
+	player.heal(player.max_hp * 0.1)
+
+func _on_kill(e: Enemy) -> void:
+	enemies.erase(e)
+	if player.target == e: player.target = null
+	stat.kills += 1
+	if stage == 0 and stat.kills >= 12: complete()
+	if e.id == "archer" and shots < 3: complete()
+
+func strike(e: Enemy, a: Dictionary, _hp: float) -> void:
+	strikes += 1
+	if e.id == "archer" and a.has("proj"): shots += 1
+	if e.id == "golem":
+		check_avoid.call_deferred(player.dmg_taken)
+
+func check_avoid(before: float) -> void:
+	if playing and player.dmg_taken == before and stat.t - dodge_started <= 1.25:
+		avoided += 1
+		if avoided >= 2: complete()
+
+func priority_target(radius: float) -> Enemy:
+	if is_instance_valid(focus_enemy) and not focus_enemy.dead and focus_enemy.id == "archer":
+		if player.flat_to(focus_enemy.global_position).length() <= radius and not layout.muro(player.global_position, focus_enemy.global_position): return focus_enemy
+	return null
+
+func perfect() -> void:
+	perfects += 1
+	cue = "Schivata perfetta"
+	cue_until = stat.t + 0.8
+	if 0 in powers: player.skills.shade(2, 0.65, true)
+
+func denied() -> void:
+	empty += 1
+
+func contact(e: Enemy, src: String, back: bool) -> void:
+	if src == "smoke": e.set_meta("smoked", stat.t)
+	if src in ["atk", "dash_atk"] and venom:
+		venom = false
+		player.poison(e, 2)
+	if stat.t - reward_time < 0.4: return
+	var points:= 0.0
+	if src == "bladedance" and stat.t - e.get_meta("smoked", -5.0) < 2 and stat.t - smoke_time > 2:
+		smoke_time = stat.t
+		points = 6.25
+	elif src in ["atk", "dash_atk", "shadowstep"] and back and stat.t - e.get_meta("back_at", -5.0) >= 3:
+		e.set_meta("back_at", stat.t)
+		points = 6.25
+	if src == "shadowstep" and e.id == "archer" and e.state == Enemy.S.ATTACK:
+		e.interrupt()
+		e.stun(0.6)
+		points = 7.5
+	if points > 0:
+		cue = "Interruzione" if points > 7 else ("Cenere + Danza" if src == "bladedance" else "Alle spalle")
+		cue_until = stat.t + 0.8
+		reward_time = stat.t
+		player.frenzy("precision", points)
+
+func vial(q: Vector3) -> void:
+	if 1 not in powers: return
+	VFX.field(q, 2.4, Color(0.13, 0.5, 0.32), 3)
+	player.skills.fields.append({"pos": q, "r": 2.4, "t": 3.0, "tick": 0.01, "every": 0.7, "fn": func (_f):
+		for e in player.area(q, 2.4): player.poison(e, 1)})
+
+func wire(q: Vector3) -> void:
+	dodge_started = stat.t
+	venom = 3 in powers
+	if 2 not in powers: return
+	var seen:= {}
+	player.skills.fields.append({"pos": q, "r": 1, "t": 2.25, "tick": 0.25, "every": 0.12, "fn": func (f):
+		if not f.has("end"):
+			f.end = player.global_position
+			for i in 5: VFX.ring(q.lerp(f.end, i * 0.25), 0.38, Color(0.5, 0.3, 1), 2)
+		for e in enemies.duplicate():
+			if e.dead or seen.has(e): continue
+			if Geometry3D.get_closest_point_to_segment(e.global_position, q, f.end).distance_to(e.global_position) < 1:
+				seen[e] = true
+				player.deal(e, 1.3, {"src": "wire"})})
+
+func _on_death(_a: Actor) -> void:
+	if playing: finish(false)
+
+func finish(win: bool) -> void:
+	playing = false
+	over = true
+	frames.sort()
+	var fps:= frames.size() / maxf(0.001, frames.reduce(func (x, y): return x + y, 0.0))
+	var p99:= 0.0 if frames.is_empty() else frames[int(frames.size() * 0.99)] * 1000
+	report = "Obiettivi %d/3     Uccisioni %d     Danni subiti %d\nSchivate perfette %d     Frenesia III+ %ds     Energia esaurita %d\nFPS medi %.1f     Tempo fotogramma P99 %.1f ms" % [goals, stat.kills, stat.dmg, perfects, high, empty, fps, p99]
+	report += "\nMob %d / %d riserva    Spawn max %.2f ms    Frame vicino spawn %.1f ms" % [activations, pool_count, spawn_max_ms, spawn_frame_peak]
+	print("ORDA POOL activations ", activations, " of ", pool_count, " max ms ", spawn_max_ms, " frame peak near spawn ", spawn_frame_peak)
+	print("ORDA strikes ", strikes)
+	if render_samples > 0:
+		report += "\nGPU %.1f ms    Render CPU %.1f ms    Fisica %.1f ms" % [gpu_render_sum / render_samples, cpu_render_sum / render_samples, phys_sum / render_samples]
+		report += "\nCPU mob %.2f ms/tick    Animazioni %.2f ms/frame" % [samples_enemy_ms / maxi(1,timing_samples),samples_anim_ms / maxi(1,timing_samples)]
+		report += "\nTriangoli max %d    Draw call max %d    Scala 3D %d%%" % [tri_peak, draw_peak, roundi(get_viewport().scaling_3d_scale * 100)]
+		report += "\nDisplay durante gioco %.0f Hz    Limite %d FPS" % [measured_hz, int(Settings.v.fps)]
+	print("ORDA end ", win, " ", stat.t, " ", report)
+	present(true)
+
+func present(final: bool) -> void:
+	Hub.enabled = false
+	Game.hud.touch._release_all()
+	get_tree().paused = true
+	panel = ColorRect.new()
+	panel.process_mode = Node.PROCESS_MODE_ALWAYS
+	panel.color = Color(0.025, 0.013, 0.055, 0.94)
+	panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	Game.over.add_child(panel)
+	var column:= UI.vbox([], 38)
+	column.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	panel.add_child(column)
+	panel.theme = UI.theme()
+	var title:= ("L'ORDA RESISTE" if player.dead or goals < 2 else "VAEL DIFESA") if final else "SCEGLI UN POTERE"
+	var subtitle: String = report if final else ("Obiettivo riuscito   +10% vita" if success else "Obiettivo mancato") + "\nProssima ondata   " + GOALS[stage + 1]
+	for l in [UI.label(title, 62, UI.GOLD, true), UI.label(subtitle, 32, UI.TXT)]:
+		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		column.add_child(l)
+	var row:= UI.hbox([], 30)
+	row.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_child(row)
+	if final:
+		row.add_child(UI.button("Riprova", restart, 340, 34))
+		row.add_child(UI.button("Esci", shutdown, 340, 34))
+		if test:
+			if not Game.has_meta("retry_test"):
+				Game.set_meta("retry_test", true)
+				restart.call_deferred()
+			else: shutdown.call_deferred()
+	else:
+		offer.clear()
+		for i in range(3 + stage):
+			if i in powers: continue
+			offer.append(i)
+			var b:= UI.button(CARDS[i][0] + "\n\n" + CARDS[i][1], choose.bind(i), 270, 30)
+			b.custom_minimum_size = Vector2(510, 270)
+			row.add_child(b)
+		print("ORDA choices ", offer)
+		if test: choose.call_deferred(offer[0])
+
+func choose(i: int) -> void:
+	if playing or over or i not in offer: return
+	powers.append(i)
+	stage += 1
+	launch()
+
+func shutdown() -> void:
+	playing = false
+	over = true
+	for channel in Audio.get_children():
+		if channel is AudioStreamPlayer or channel is AudioStreamPlayer3D:
+			channel.stop()
+			channel.stream = null
+	var tree:= get_tree()
+	Game.hud.queue_free()
+	tree.paused = false
+	await tree.create_timer(0.15, true).timeout
+	tree.quit()
+
+func restart() -> void:
+	panel.queue_free()
+	get_tree().paused = false
+	Game.orda_start()
+
+func draw_trial() -> void:
+	if not playing: return
+	var mid:= overlay.size.x * 0.5
+	var ink:= Color("fff4dc")
+	var danger:= Color("ff594d")
+	var gold:= Color("ffd36a")
+	var aqua:= Color("65e6ed")
+	var remaining:= ceili(180 - stage * 60 - elapsed)
+	var line:= "ORDA   %d/3      %d:%02d      %d/%d FPS" % [stage + 1, remaining / 60, remaining % 60, Engine.get_frames_per_second(), int(Settings.v.fps) if int(Settings.v.fps) > 0 else Engine.get_frames_per_second()]
+	var detail: String = GOALS[stage] + ["   %d/12" % mini(stat.kills, 12), "   %d/3" % shots, "   %d/2" % avoided][stage]
+	if success: detail = "Obiettivo completato"
+	elif stage == 1 and shots >= 3: detail = "Terzo tiro     Resisti"
+	if elapsed >= (54 if stage == 2 else 53): detail = "Libera l'arena" if stage == 2 else "Riprendi fiato"
+	overlay.draw_rect(Rect2(mid - 360, 26, 720, 94), Color(0.035, 0.015, 0.07, 0.86))
+	overlay.draw_string(UI.bold(), Vector2(mid - 355, 63), line, HORIZONTAL_ALIGNMENT_CENTER, 710, 29, gold)
+	overlay.draw_string(UI.bold(), Vector2(mid - 355, 103), detail, HORIZONTAL_ALIGNMENT_CENTER, 710, 29, aqua if success else ink)
+	var pos:= cam.unproject_position(player.global_position)
+	var urgent:= false
+	for e in tokens:
+		if not is_instance_valid(e) or e.dead or not e.atk.has("hit"): continue
+		var left: float = e.atk.hit - e.atk.t
+		if left <= 0: continue
+		var point:= cam.unproject_position(e.global_position)
+		if e.atk.a.has("proj"): overlay.draw_line(point, pos, danger, 5, true)
+		if left < 0.38: urgent = true
+	if is_instance_valid(focus_enemy) and not focus_enemy.dead:
+		var head:= cam.unproject_position(focus_enemy.center() + Vector3.UP * 1.6).clamp(Vector2(50, 140), overlay.size - Vector2(50, 60))
+		overlay.draw_polyline(PackedVector2Array([head + Vector2(-16, -13), head, head + Vector2(16, -13)]), gold, 7, true)
+	if stat.t < cue_until:
+		overlay.draw_string(UI.bold(), Vector2(mid - 240, 155), cue, HORIZONTAL_ALIGNMENT_CENTER, 480, 26, aqua)
+	if not Game.hud.touch.visible: return
+	var hint:= suggested
+	if hint_clock <= 0 or urgent:
+		hint_clock = 0.1
+		hint = ""
+		if urgent and player.dodge_n > 0: hint = "dodge"
+		elif ready_skill("shadowstep") and priority_target(player.skills.val("shadowstep").rng): hint = "skill1"
+		else:
+			var count := player.area(player.global_position, 3.3).size()
+			if count >= 8 and ready_skill("eclipse"): hint = "ult"
+			elif count >= 5 and ready_skill("bladedance"): hint = "skill3"
+			elif count >= 3 and ready_skill("smoke"): hint = "skill2"
+		suggested = hint
+	if hint != "":
+		var pad:= Game.hud.touch
+		overlay.draw_arc(pad.pos_of(hint), pad.rad(hint) + 7, 0, TAU, 64, aqua, 6 + 2 * sin(elapsed * 9), true)
+
+func ready_skill(id: String) -> bool:
+	return not player.cds.has(id) and player.energy >= player.skills.val(id).cost
+
+
+# Avoid repeated allocations from changing the render scale on every brief FPS dip.
+# Only adapt based on sustained GPU pressure, and respect the actual display refresh.
+func update_fps_budget(dt: float) -> void:
+	if not Settings.mobile or int(Settings.v.fps) != 120 or DisplayServer.get_name() == "headless":
+		return
+	scale_cooldown = maxf(0.0,scale_cooldown-dt)
+	fps_window += dt
+	fps_samples += 1
+	if fps_window < 3.0: return
+	var fps := fps_samples / maxf(fps_window,0.001)
+	fps_window = 0.0
+	fps_samples = 0
+	var hz := measured_hz if measured_hz >= 30.0 else 120.0
+	var target := minf(120.0,hz)
+	var gpu_budget := 1000.0 / target * 0.90
+	scale_overload = scale_overload + 1 if gpu_recent_ms > gpu_budget and fps < target * 0.92 else 0
+	scale_headroom = scale_headroom + 1 if gpu_recent_ms > 0 and gpu_recent_ms < gpu_budget * 0.65 and fps >= target * 0.97 else 0
+	if scale_cooldown > 0.0: return
+	var vp := get_viewport()
+	var ceiling := minf(float(Settings.v.scale),0.85)
+	var current := vp.scaling_3d_scale
+	if scale_overload >= 2:
+		current -= 0.05
+	elif scale_headroom >= 3:
+		current += 0.025
+	else: return
+	adaptive_scale = clampf(current,minf(ceiling,0.60),ceiling)
+	if absf(adaptive_scale-vp.scaling_3d_scale) > 0.005:
+		vp.scaling_3d_scale = adaptive_scale
+		scale_cooldown = 8.0
+		scale_overload = 0
+		scale_headroom = 0
+
+func test_settings() -> void:
+	Game.open("pause")
+	Game.open("settings")
+	for cap in [30, 60, 120]:
+		Settings.put("fps", cap)
+		assert(int(Settings.v.fps) == cap)
+		print("ORDA FPS setting ", cap, " render scale ", get_viewport().scaling_3d_scale)
+	Game.back()
+	Game.back()
+	Hub.bot = {"move": Vector2(0, 1)}
+	await get_tree().create_timer(0.6).timeout
+	print("ORDA RUN movement ", player.velocity.length())
+	Hub.bot = {}
+	shutdown()
+
+func collect_measurement() -> void:
+	samples_enemy_ms += float(v5_enemy_phys_us) / 1000.0 / maxi(1,measured_physics)
+	samples_anim_ms += float(v5_anim_us) / 1000.0 / maxi(1,measured_frames)
+	timing_samples += 1
+	v5_enemy_phys_us = 0
+	v5_anim_us = 0
+	measured_physics = 0
+	measured_frames = 0
+	if DisplayServer.get_name() == "headless": return
+	var vp := get_viewport().get_viewport_rid()
+	measured_hz = DisplayServer.screen_get_refresh_rate()
+	gpu_recent_ms = RenderingServer.viewport_get_measured_render_time_gpu(vp)
+	gpu_render_sum += gpu_recent_ms
+	cpu_render_sum += RenderingServer.viewport_get_measured_render_time_cpu(vp)
+	process_sum += Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0
+	phys_sum += Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0
+	tri_peak = maxi(tri_peak, int(Performance.get_monitor(Performance.RENDER_TOTAL_PRIMITIVES_IN_FRAME)))
+	draw_peak = maxi(draw_peak, int(Performance.get_monitor(Performance.RENDER_TOTAL_DRAW_CALLS_IN_FRAME)))
+	render_samples += 1
+
+func perf_sample() -> void:
+	Settings.put("fps", 120)
+	for i in 20:
+		var q = location()
+		if q != null:
+			var e:= spawn("skeleton", q)
+			if is_instance_valid(e): e.alert = 99
+	player.inv = 30
+	if enemies.size():
+		var mesh:= enemies[0].rig.meshes[0].mesh
+		print("ORDA SAMPLE guard mesh triangles ", mesh.surface_get_array_index_len(0) / 3)
+	Hub.bot = {"attack": true}
+	await get_tree().create_timer(2.0).timeout
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
+		get_viewport().get_texture().get_image().save_png("user://orda-sample.png")
+	for i in 3:
+		Hub.press("skill3")
+		await get_tree().create_timer(1.0).timeout
+	print("ORDA SAMPLE render GPU ", gpu_render_sum / maxi(1, render_samples), " ms; CPU ", cpu_render_sum / maxi(1, render_samples), " ms; triangles peak ", tri_peak, " draw peak ", draw_peak)
+	shutdown()
