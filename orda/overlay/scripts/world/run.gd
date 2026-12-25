@@ -39,6 +39,8 @@ var swarm: Swarm
 var cells:= {}
 var kill_t:= 0.0
 var kill_n:= 0
+var v7_fast_moves := 0
+var v7_full_moves := 0
 var v5_enemy_phys_us := 0
 var v5_anim_us := 0
 var v5_light_clock := 0.0

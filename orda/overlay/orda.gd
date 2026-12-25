@@ -92,6 +92,9 @@ var v6_gpu_peak := 0.0
 var v6_hz_max := 0.0
 var v6_pause_reset := false
 var phase_spawn_peak := 0.0
+var v7_gpu_by_phase := [[], [], [], []]
+var v7_physics_by_phase := [[], [], [], []]
+var v7_cpu_render_by_phase := [[], [], [], []]
 
 
 func prepare_pool() -> void:
@@ -392,6 +395,10 @@ func _process(dt: float) -> void:
 		v6_phys_peak = maxf(v6_phys_peak, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
 		v6_gpu_peak = maxf(v6_gpu_peak, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
 		v6_hz_max = maxf(v6_hz_max, DisplayServer.screen_get_refresh_rate())
+		var rid := get_viewport().get_viewport_rid()
+		v7_gpu_by_phase[bench_phase].append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+		v7_physics_by_phase[bench_phase].append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+		v7_cpu_render_by_phase[bench_phase].append(RenderingServer.viewport_get_measured_render_time_cpu(rid))
 	measure_t += real_dt
 	if measure_t >= 1.0:
 		measure_t = 0.0
@@ -519,15 +526,29 @@ func finish(win: bool) -> void:
 	report += "\nP99 %.1f ms   |   Frame >33ms: %d / %d" % [p99, bench_slow, frames.size()]
 	for i in BENCH_TARGETS.size():
 		var a: Array = bench_frames[i]
-		report += "\n%s (picco %d): %.1f FPS  /  P99 %.1f ms" % [BENCH_LABELS[i], bench_peak[i], average_fps(a), percentile(a, 0.99)]
+		report += "\n%s (%d): %.1f FPS  |  P99 %.1f  |  GPU %.1f  |  Fis %.1f ms" % [BENCH_LABELS[i], bench_peak[i], average_fps(a), percentile(a, 0.99), sample_mean(v7_gpu_by_phase[i]), sample_mean(v7_physics_by_phase[i])]
 	report += "\nSpawn max %.2f ms  |  P99 vicino/lontano spawn %.1f / %.1f ms" % [spawn_max_ms, percentile(bench_spawn_frames, 0.99), percentile(bench_other_frames, 0.99)]
 	if render_samples > 0:
 		report += "\nGPU %.1f / %.1f ms picco  |  Fisica %.1f / %.1f ms picco" % [gpu_render_sum / render_samples, v6_gpu_peak, phys_sum / render_samples, v6_phys_peak]
 		var pipe := pipeline_counts() - pipe_base
-		report += "\nTriangoli %d   Draw %d   Pipeline draw/spec %d/%d" % [tri_peak, draw_peak, pipe.x, pipe.y]
+		report += "\nTri %d   Draw %d   Pipeline %d/%d   CPU render %.1f ms" % [tri_peak, draw_peak, pipe.x, pipe.y, cpu_render_sum / render_samples]
+		report += "\nMovimenti mob senza sweep %.0f%%" % (100.0 * v7_fast_moves / maxi(1, v7_fast_moves + v7_full_moves))
 		report += "\nDisplay %.0f Hz (picco %.0f)  |  Cap %d  |  Scala %d%%" % [measured_hz, v6_hz_max, int(Settings.v.fps), roundi(get_viewport().scaling_3d_scale * 100)]
 	print("ORDA end ", win, " ", stat.t, " ", report)
 	present(true)
+
+func sample_mean(a: Array) -> float:
+	return a.reduce(func(x, y): return x + y, 0.0) / maxi(1,a.size())
+
+# Conservative swept AABB against the occupied 1m arena grid; if ANY cell
+# might contain walls/props the original Jolt move_and_slide is used.
+func v7_clear_move(p: Vector3, step: Vector3, radius_: float) -> bool:
+	var q := p + step
+	var margin := maxf(radius_ + 0.75, 1.0)
+	for z in range(floori(minf(p.z, q.z)-margin), floori(maxf(p.z, q.z)+margin)+1):
+		for x in range(floori(minf(p.x, q.x)-margin), floori(maxf(p.x,q.x)+margin)+1):
+			if layout.at(x,z) != 0: return false
+	return true
 
 func average_fps(a: Array) -> float:
 	return a.size() / maxf(0.001, a.reduce(func(x, y): return x + y, 0.0))
@@ -559,9 +580,9 @@ func present(final: bool) -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(column)
 	panel.theme = UI.theme()
-	var title:= "BENCHMARK V6" if final else "SCEGLI UN POTERE"
+	var title:= "BENCHMARK V7" if final else "SCEGLI UN POTERE"
 	var subtitle: String = report if final else ("Obiettivo riuscito   +10% vita" if success else "Obiettivo mancato") + "\nProssima ondata   " + GOALS[stage + 1]
-	for l in [UI.label(title, 62, UI.GOLD, true), UI.label(subtitle, 27, UI.TXT)]:
+	for l in [UI.label(title, 62, UI.GOLD, true), UI.label(subtitle, 25, UI.TXT)]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(l)
 	var row:= UI.hbox([], 30)
@@ -618,7 +639,7 @@ func draw_trial() -> void:
 	var gold:= Color("ffd36a")
 	var aqua:= Color("65e6ed")
 	var remaining := maxi(0, ceili(BENCH_DURATION - elapsed))
-	var line := "TEST V6    %02ds     %d/%d FPS" % [remaining, Engine.get_frames_per_second(), int(Settings.v.fps)]
+	var line := "TEST V7    %02ds     %d/%d FPS" % [remaining, Engine.get_frames_per_second(), int(Settings.v.fps)]
 	var detail := "Carico %d/%d mob · Usa liberamente le abilità" % [enemies.size(), BENCH_TARGETS[bench_phase]]
 	overlay.draw_rect(Rect2(mid - 360, 26, 720, 94), Color(0.035, 0.015, 0.07, 0.86))
 	overlay.draw_string(UI.bold(), Vector2(mid - 355, 63), line, HORIZONTAL_ALIGNMENT_CENTER, 710, 29, gold)

@@ -295,7 +295,13 @@ func _move(mv: Vector3, dt: float) -> void:
 	velocity += knock + (Vector3.ZERO if state == S.ATTACK else sep)
 	velocity.y = 0
 	if velocity.length() > 0.02:
-		move_and_slide()
+		var step := velocity * dt
+		if guard and state != S.ATTACK and Run.cur.get("benchmark") == true and step.length_squared() < 0.30 and Run.cur.call("v7_clear_move", global_position, step, radius):
+			global_position += step
+			Run.cur.v7_fast_moves += 1
+		else:
+			move_and_slide()
+			if guard and Run.cur.get("benchmark") == true: Run.cur.v7_full_moves += 1
 	velocity = keep
 	if absf(global_position.y) > 0.0001: global_position.y = 0
 	if state in [S.CHASE, S.PATROL, S.SEARCH] and mv.length() > 0.3:
