@@ -1,4 +1,4 @@
-tools/
+/tools/
 build/
 game/.godot/
 art/out/

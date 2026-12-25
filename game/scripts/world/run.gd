@@ -94,6 +94,8 @@ func build() -> void:
 	elif cfg.has("hp"):
 		player.hp = player.max_hp * cfg.hp
 	player.reset_physics_interpolation()
+	if cfg.has("orda"):
+		add_child(Orda.new(self))
 	_enter(layout.room_at(player.global_position))
 
 ## Precarica modelli e shader così che il primo combattimento non scatti
@@ -484,6 +486,8 @@ func _on_kill(e: Enemy) -> void:
 	if e.is_boss:
 		return
 	stat.kills += 1
+	if cfg.has("orda"):  # prova di carico: niente bottino né rallentamenti
+		return
 	kill_n = kill_n + 1 if kill_t > 0 else 1
 	kill_t = .3
 	if kill_n == 5:  # strage: breve dilatazione del tempo
@@ -622,7 +626,7 @@ func set_obj(k: String) -> void:
 
 # ---------------------------------------------------------------- checkpoint
 func checkpoint() -> void:
-	if over or not player or player.dead:
+	if over or not player or player.dead or cfg.has("orda"):
 		return
 	var cl := []
 	for k in state:

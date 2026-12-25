@@ -10,6 +10,10 @@
 - Prove dopo le mani nuove: 669 controlli di flusso, 0 errori; 15 dungeon completi del bot, 14 vinti e uno perso contro il custode (senza invulnerabilità in 4); 270 gesti interrotti a metà, dita sempre richiuse
 - Prove prima delle mani: 21 dungeon completi vinti dal bot (protagonista invulnerabile in 20) e 21 sfide dirette al terzo custode, mai fuori dall'arena; una sola esitazione, del bot contro uno spigolo
 
+## In prova: modalità orda
+- `prova_orda.sh` crea un'app separata (`com.nocthara.game.orda`, preset "Android Orda") col pulsante PROVA ORDA: 40, 60 e 100 nemici vivi per 25 s ciascuno nell'arena delle Catacombe, poi una schermata coi risultati (`scripts/world/orda.gd`). Nella build normale il pulsante non c'è; sul PC si prova con `-- --orda --nosave`
+- Da fare: leggere i risultati del telefono dell'autore e scegliere il numero di nemici della modalità
+
 ## Provato (automaticamente o su schermate)
 - Dieci nemici, tre custodi e nove armi nel nuovo stile, visti da davanti, dietro, dall'alto, nelle animazioni e in gioco nei tre dungeon
 - Tolto il cerchio fisso sotto il protagonista (restano solo gli effetti brevi delle mosse)

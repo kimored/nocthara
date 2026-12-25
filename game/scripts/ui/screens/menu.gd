@@ -40,6 +40,10 @@ func build() -> void:
 		var c := UI.button(DB.u("m_continue") + "  ·  " + DB.tx(DB.dungeons[Profile.d.run.dungeon].n), func(): Game.start(Profile.d.run.duplicate(true)), 0, 28)
 		c.add_theme_stylebox_override("normal", UI.box("btn_h", 18, 13))
 		v.add_child(c)
+	if Orda.attiva():
+		var o := UI.button("PROVA ORDA  ·  40, 60, 100 nemici", Orda.avvia, 0, 30)
+		o.add_theme_stylebox_override("normal", UI.box("btn_h", 18, 13))
+		v.add_child(o)
 	var p := UI.button(DB.u("m_play"), func(): Game.open("dungeons"), 0, 34)
 	p.custom_minimum_size.y = 72
 	if not has:
