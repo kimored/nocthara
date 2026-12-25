@@ -6,6 +6,9 @@ const CARDS:= [
 	["Filo teso", "Scatta tra i nemici\nLa scia ferisce per 2 s"],
 	["Ago verde", "Dopo lo scatto\nIl primo colpo avvelena"]
 ]
+const BENCH_DURATION := 40.0
+const BENCH_TARGETS := [0, 12, 24, 36]
+const BENCH_LABELS := ["0 mob", "12 mob", "24 mob", "36 mob"]
 const GOALS:= ["Elimina 12 guardie", "Abbatti l'arciere prima del terzo tiro", "Schiva 2 colpi del colosso"]
 var reserves:= {"skeleton": [], "archer": [], "golem": []}
 var pool_count:= 0
@@ -73,6 +76,22 @@ var next_text:= 0.0
 var report:= ""
 var cue:= ""
 var cue_until:= 0.0
+var benchmark := true
+var bench_phase := 0
+var bench_frames: Array = [[], [], [], []]
+var bench_peak := [0, 0, 0, 0]
+var bench_slow := 0
+var bench_spawn_frames: Array[float] = []
+var bench_other_frames: Array[float] = []
+var last_spawn_wall := -10000000
+var pipe_base := Vector2i.ZERO
+var v6_hud_clock := 0.0
+var v6_probe_clock := 0.0
+var v6_phys_peak := 0.0
+var v6_gpu_peak := 0.0
+var v6_hz_max := 0.0
+var v6_pause_reset := false
+var phase_spawn_peak := 0.0
 
 
 func prepare_pool() -> void:
@@ -94,6 +113,9 @@ func prepare_pool() -> void:
 				e.rig.ap.advance(0)
 				await get_tree().process_frame
 				await get_tree().process_frame
+			if Settings.mobile:
+				for mesh in e.rig.meshes:
+					mesh.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			release_enemy(e, true)
 			pool_count += 1
 			if i % 2 == 0: await get_tree().process_frame
@@ -102,6 +124,12 @@ func prepare_pool() -> void:
 	for sound in ["hit_bone", "hit_stone", "hit_flesh", "hit_metal", "swing", "crit", "bow", "dodge", "perfect", "smoke", "teleport", "ult", "hurt", "blast"]:
 		Audio._get_stream(sound)
 	await VFX.preload_orda_particles(player.center())
+	VFX.pri = 3
+	for i in VFX.lim("ghosts"):
+		VFX.ghost(player.rig)
+		await get_tree().process_frame
+	VFX.pri = 1
+	# Keep all transient objects allocated before measurement.
 	print("ORDA POOL ready ", pool_count)
 
 func release_enemy(e: Enemy, fresh:= false) -> void:
@@ -190,6 +218,7 @@ func spawn(k: String, p: Vector3, el:= "", summoned:= false) -> Enemy:
 	if summoned: e.rise()
 	activations += 1
 	last_spawn = stat.t
+	last_spawn_wall = Time.get_ticks_usec()
 	spawn_max_ms = maxf(spawn_max_ms, (Time.get_ticks_usec() - started) / 1000.0)
 	return e
 
@@ -218,6 +247,10 @@ func begin_trial() -> void:
 	Game.hud.root.add_child(overlay)
 	overlay.draw.connect(draw_trial)
 	print("ORDA ready ", room, " ", arena.r, " hp ", player.hp)
+	# Stabilize lighting before the timer starts; no allocations from changing scale.
+	_shadows()
+	VFX.time_reset()
+	pipe_base = pipeline_counts()
 	launch()
 	if "--orda-ui-test" in OS.get_cmdline_user_args() and OS.has_feature("editor"): test_settings.call_deferred()
 	if "--orda-perf-test" in OS.get_cmdline_user_args() and OS.has_feature("editor"): perf_sample.call_deferred()
@@ -240,6 +273,9 @@ func launch() -> void:
 	playing = true
 	wall_last_us = 0
 	player.control = true
+	player.max_hp *= 3.0
+	player.hp = player.max_hp
+	player.energy = player.s.energy
 	if stage > 0: special()
 	if test:
 		Engine.time_scale = 1
@@ -296,43 +332,39 @@ func _physics_process(dt: float) -> void:
 			test_clock = 1.4
 			Hub.press(["dodge", "skill1", "skill2", "skill3", "ult"][test_step % 5])
 			test_step += 1
+	# A fixed 40-second workload, with no goals or upgrade breaks.
 	if player.tier >= 3: high += dt
-	if stage > 0 and not special_spawned and elapsed < 50: special()
-	if stage == 2 and elapsed >= 54 and next_group < 100:
-		retire()
-		player.cds.erase("eclipse")
-		player.energy = player.s.energy
-		next_group = 101
-		pending_guards = 30
-		next_spawn_at = elapsed
-	var rush:= next_group > 100
-	if not rush and elapsed >= next_group and elapsed < 51:
-		pending_guards = mini(5, 20 - enemies.size())
-		next_group = elapsed + 5.5
-	if pending_guards > 0 and elapsed >= next_spawn_at and ((not rush and elapsed < 52) or (rush and elapsed < 56)):
-		var cap:= 30 if rush else 20
-		next_spawn_at = elapsed + (0.065 if rush else 0.12)
-		if enemies.size() < cap:
-			var q = location()
-			if q != null:
-				var e:= spawn("skeleton", q)
-				if is_instance_valid(e):
-					pending_guards -= 1
-					e.alert = 99
-					e.dmg *= 0.48
-					e.max_hp *= 0.27 if rush else 0.76
-					e.hp = e.max_hp
-		else:
-			pending_guards = 0
-	if elapsed >= 53 and stage < 2 and not resting:
-		resting = true
-		retire()
-	if resting: player.fz_t = maxf(player.fz_t, 0.1)
-	if elapsed >= 60:
-		playing = false
-		retire()
-		if stage == 2: finish(goals >= 2)
-		else: present(false)
+	bench_phase = 0 if elapsed < 5.0 else (1 if elapsed < 15.0 else (2 if elapsed < 27.0 else 3))
+	var target: int = BENCH_TARGETS[bench_phase]
+	if elapsed >= 27.0 and not special_spawned:
+		var q = location()
+		if q != null:
+			focus_enemy = spawn("archer", q)
+			if is_instance_valid(focus_enemy):
+				focus_enemy.alert = 99
+				special_spawned = true
+	if elapsed >= 28.0 and not has_meta("bench_golem"):
+		var q = location()
+		if q != null:
+			var big := spawn("golem", q)
+			if is_instance_valid(big):
+				big.alert = 99
+				set_meta("bench_golem", true)
+	if enemies.size() < target and elapsed >= next_spawn_at:
+		next_spawn_at = elapsed + 0.10
+		var q = location()
+		if q != null:
+			var e := spawn("skeleton", q)
+			if is_instance_valid(e):
+				e.alert = 99
+				e.dmg *= 0.40
+				e.max_hp *= 0.76
+				e.hp = e.max_hp
+	bench_peak[bench_phase] = maxi(bench_peak[bench_phase], enemies.size())
+	if player.hp < player.max_hp * 0.35:
+		player.hp = player.max_hp
+	if elapsed >= BENCH_DURATION:
+		finish(true)
 
 func _process(dt: float) -> void:
 	super(dt)
@@ -343,17 +375,32 @@ func _process(dt: float) -> void:
 	# Fixed-step editor tests intentionally use the simulated clock only.
 	if test or DisplayServer.get_name() == "headless":
 		real_dt = dt / maxf(0.001, Engine.time_scale)
-	realtime += minf(real_dt, 0.25)
+	realtime += real_dt
 	frames.append(real_dt)
+	bench_frames[bench_phase].append(real_dt)
+	if real_dt > 0.03334: bench_slow += 1
+	if now - last_spawn_wall < 200000:
+		bench_spawn_frames.append(real_dt)
+	else:
+		bench_other_frames.append(real_dt)
 	measured_frames += 1
 	if stat.t - last_spawn < 0.2: spawn_frame_peak = maxf(spawn_frame_peak, real_dt * 1000.0)
-	update_fps_budget(real_dt)
+	# Fixed 3D resolution for comparable measurements. Never resize targets mid-test.
+	v6_probe_clock += real_dt
+	if v6_probe_clock >= 0.25 and DisplayServer.get_name() != "headless":
+		v6_probe_clock = 0.0
+		v6_phys_peak = maxf(v6_phys_peak, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+		v6_gpu_peak = maxf(v6_gpu_peak, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
+		v6_hz_max = maxf(v6_hz_max, DisplayServer.screen_get_refresh_rate())
 	measure_t += real_dt
 	if measure_t >= 1.0:
 		measure_t = 0.0
 		collect_measurement()
 	hint_clock -= real_dt
-	overlay.queue_redraw()
+	v6_hud_clock += real_dt
+	if v6_hud_clock >= 1.0 / 30.0:
+		v6_hud_clock = 0.0
+		overlay.queue_redraw()
 	if stat.t >= next_text:
 		next_text = stat.t + 0.35
 		var shown:= 0
@@ -388,8 +435,7 @@ func _on_kill(e: Enemy) -> void:
 	enemies.erase(e)
 	if player.target == e: player.target = null
 	stat.kills += 1
-	if stage == 0 and stat.kills >= 12: complete()
-	if e.id == "archer" and shots < 3: complete()
+
 
 func strike(e: Enemy, a: Dictionary, _hp: float) -> void:
 	strikes += 1
@@ -400,7 +446,7 @@ func strike(e: Enemy, a: Dictionary, _hp: float) -> void:
 func check_avoid(before: float) -> void:
 	if playing and player.dmg_taken == before and stat.t - dodge_started <= 1.25:
 		avoided += 1
-		if avoided >= 2: complete()
+
 
 func priority_target(radius: float) -> Enemy:
 	if is_instance_valid(focus_enemy) and not focus_enemy.dead and focus_enemy.id == "archer":
@@ -467,19 +513,37 @@ func finish(win: bool) -> void:
 	playing = false
 	over = true
 	frames.sort()
-	var fps:= frames.size() / maxf(0.001, frames.reduce(func (x, y): return x + y, 0.0))
-	var p99:= 0.0 if frames.is_empty() else frames[int(frames.size() * 0.99)] * 1000
-	report = "Obiettivi %d/3     Uccisioni %d     Danni subiti %d\nSchivate perfette %d     Frenesia III+ %ds     Energia esaurita %d\nFPS medi %.1f     Tempo fotogramma P99 %.1f ms" % [goals, stat.kills, stat.dmg, perfects, high, empty, fps, p99]
-	report += "\nMob %d / %d riserva    Spawn max %.2f ms    Frame vicino spawn %.1f ms" % [activations, pool_count, spawn_max_ms, spawn_frame_peak]
-	print("ORDA POOL activations ", activations, " of ", pool_count, " max ms ", spawn_max_ms, " frame peak near spawn ", spawn_frame_peak)
-	print("ORDA strikes ", strikes)
+	var fps := average_fps(frames)
+	var p99 := percentile(frames, 0.99)
+	report = "40 s   |   Uccisioni %d   |   Mob attivati %d   |   FPS medi %.1f" % [stat.kills, activations, fps]
+	report += "\nP99 %.1f ms   |   Frame >33ms: %d / %d" % [p99, bench_slow, frames.size()]
+	for i in BENCH_TARGETS.size():
+		var a: Array = bench_frames[i]
+		report += "\n%s (picco %d): %.1f FPS  /  P99 %.1f ms" % [BENCH_LABELS[i], bench_peak[i], average_fps(a), percentile(a, 0.99)]
+	report += "\nSpawn max %.2f ms  |  P99 vicino/lontano spawn %.1f / %.1f ms" % [spawn_max_ms, percentile(bench_spawn_frames, 0.99), percentile(bench_other_frames, 0.99)]
 	if render_samples > 0:
-		report += "\nGPU %.1f ms    Render CPU %.1f ms    Fisica %.1f ms" % [gpu_render_sum / render_samples, cpu_render_sum / render_samples, phys_sum / render_samples]
-		report += "\nCPU mob %.2f ms/tick    Animazioni %.2f ms/frame" % [samples_enemy_ms / maxi(1,timing_samples),samples_anim_ms / maxi(1,timing_samples)]
-		report += "\nTriangoli max %d    Draw call max %d    Scala 3D %d%%" % [tri_peak, draw_peak, roundi(get_viewport().scaling_3d_scale * 100)]
-		report += "\nDisplay durante gioco %.0f Hz    Limite %d FPS" % [measured_hz, int(Settings.v.fps)]
+		report += "\nGPU %.1f / %.1f ms picco  |  Fisica %.1f / %.1f ms picco" % [gpu_render_sum / render_samples, v6_gpu_peak, phys_sum / render_samples, v6_phys_peak]
+		var pipe := pipeline_counts() - pipe_base
+		report += "\nTriangoli %d   Draw %d   Pipeline draw/spec %d/%d" % [tri_peak, draw_peak, pipe.x, pipe.y]
+		report += "\nDisplay %.0f Hz (picco %.0f)  |  Cap %d  |  Scala %d%%" % [measured_hz, v6_hz_max, int(Settings.v.fps), roundi(get_viewport().scaling_3d_scale * 100)]
 	print("ORDA end ", win, " ", stat.t, " ", report)
 	present(true)
+
+func average_fps(a: Array) -> float:
+	return a.size() / maxf(0.001, a.reduce(func(x, y): return x + y, 0.0))
+
+func percentile(a: Array, p: float) -> float:
+	if a.is_empty(): return 0.0
+	var sorted := a.duplicate()
+	sorted.sort()
+	return float(sorted[clampi(ceili(sorted.size() * p) - 1, 0, sorted.size() - 1)]) * 1000.0
+
+func pipeline_counts() -> Vector2i:
+	return Vector2i(int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_DRAW)), int(Performance.get_monitor(Performance.PIPELINE_COMPILATIONS_SPECIALIZATION)))
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_PAUSED or what == NOTIFICATION_UNPAUSED:
+		wall_last_us = 0
 
 func present(final: bool) -> void:
 	Hub.enabled = false
@@ -495,9 +559,9 @@ func present(final: bool) -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(column)
 	panel.theme = UI.theme()
-	var title:= ("L'ORDA RESISTE" if player.dead or goals < 2 else "VAEL DIFESA") if final else "SCEGLI UN POTERE"
+	var title:= "BENCHMARK V6" if final else "SCEGLI UN POTERE"
 	var subtitle: String = report if final else ("Obiettivo riuscito   +10% vita" if success else "Obiettivo mancato") + "\nProssima ondata   " + GOALS[stage + 1]
-	for l in [UI.label(title, 62, UI.GOLD, true), UI.label(subtitle, 32, UI.TXT)]:
+	for l in [UI.label(title, 62, UI.GOLD, true), UI.label(subtitle, 27, UI.TXT)]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(l)
 	var row:= UI.hbox([], 30)
@@ -553,15 +617,12 @@ func draw_trial() -> void:
 	var danger:= Color("ff594d")
 	var gold:= Color("ffd36a")
 	var aqua:= Color("65e6ed")
-	var remaining:= ceili(180 - stage * 60 - elapsed)
-	var line:= "ORDA   %d/3      %d:%02d      %d/%d FPS" % [stage + 1, remaining / 60, remaining % 60, Engine.get_frames_per_second(), int(Settings.v.fps) if int(Settings.v.fps) > 0 else Engine.get_frames_per_second()]
-	var detail: String = GOALS[stage] + ["   %d/12" % mini(stat.kills, 12), "   %d/3" % shots, "   %d/2" % avoided][stage]
-	if success: detail = "Obiettivo completato"
-	elif stage == 1 and shots >= 3: detail = "Terzo tiro     Resisti"
-	if elapsed >= (54 if stage == 2 else 53): detail = "Libera l'arena" if stage == 2 else "Riprendi fiato"
+	var remaining := maxi(0, ceili(BENCH_DURATION - elapsed))
+	var line := "TEST V6    %02ds     %d/%d FPS" % [remaining, Engine.get_frames_per_second(), int(Settings.v.fps)]
+	var detail := "Carico %d/%d mob · Usa liberamente le abilità" % [enemies.size(), BENCH_TARGETS[bench_phase]]
 	overlay.draw_rect(Rect2(mid - 360, 26, 720, 94), Color(0.035, 0.015, 0.07, 0.86))
 	overlay.draw_string(UI.bold(), Vector2(mid - 355, 63), line, HORIZONTAL_ALIGNMENT_CENTER, 710, 29, gold)
-	overlay.draw_string(UI.bold(), Vector2(mid - 355, 103), detail, HORIZONTAL_ALIGNMENT_CENTER, 710, 29, aqua if success else ink)
+	overlay.draw_string(UI.bold(), Vector2(mid - 355, 103), detail, HORIZONTAL_ALIGNMENT_CENTER, 710, 29, ink)
 	var pos:= cam.unproject_position(player.global_position)
 	var urgent:= false
 	for e in tokens:
@@ -686,3 +747,15 @@ func perf_sample() -> void:
 		await get_tree().create_timer(1.0).timeout
 	print("ORDA SAMPLE render GPU ", gpu_render_sum / maxi(1, render_samples), " ms; CPU ", cpu_render_sum / maxi(1, render_samples), " ms; triangles peak ", tri_peak, " draw peak ", draw_peak)
 	shutdown()
+
+func _shadows() -> void:
+	if not Settings.mobile:
+		super()
+		return
+	if has_meta("v6_lights"): return
+	set_meta("v6_lights", true)
+	var ordered := lights.duplicate()
+	ordered.sort_custom(func(a, b): return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))
+	for i in ordered.size():
+		ordered[i].shadow_enabled = false
+		ordered[i].visible = i < 3

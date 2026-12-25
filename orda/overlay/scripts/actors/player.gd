@@ -654,6 +654,9 @@ func _dot(k: String, sd: Dictionary) -> void:
 			_fatal()
 
 func _fatal() -> void:
+	if is_instance_valid(Run.cur) and Run.cur.get("benchmark") == true:
+		hp = max_hp
+		return
 	if s.leg.has("m_death") and death_save <= 0:
 		hp = max_hp * 0.3
 		death_save = 60

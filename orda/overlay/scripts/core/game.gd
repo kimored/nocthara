@@ -222,7 +222,7 @@ func _loading(cfg: Dictionary) -> void:
 	loading.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	over.add_child(loading)
 	var D: Dictionary = DB.dungeons[cfg.dungeon]
-	var v:= UI.vbox([UI.label("NOCTHARA   /   ORDA", 64, UI.GOLD, true), UI.label("Tre minuti   /   Completa almeno 2 obiettivi e sopravvivi", 24, UI.TXT, false, true), UI.sep(), UI.label("Segui il bordo turchese. Schiva al momento giusto per caricare la Frenesia.", 21, UI.DIM, false, true)], 18)
+	var v:= UI.vbox([UI.label("NOCTHARA   /   ORDA", 64, UI.GOLD, true), UI.label("Benchmark 40 secondi   /   Carico crescente", 24, UI.TXT, false, true), UI.sep(), UI.label("Nessun obiettivo: muoviti, attacca e usa tutte le abilità.", 21, UI.DIM, false, true)], 18)
 	for l in v.get_children():
 		if l is Label:
 			l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER

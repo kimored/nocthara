@@ -13,6 +13,7 @@ const DEF:= {
 var v:= DEF.duplicate(true)
 var mobile:= OS.has_feature("mobile") or "--mobile" in OS.get_cmdline_user_args()
 var _cb: ColorRect
+var v6_requested_hz := -1
 
 func _ready() -> void:
 	if FileAccess.file_exists(PATH):
@@ -23,7 +24,8 @@ func _ready() -> void:
 					v[k] = d[k]
 	else:
 		if mobile:
-			preset(1)
+			preset(3)
+			v.fps = 120
 		else:
 			preset(2)
 	if mobile and int(v.fps) not in [30, 60, 120]: v.fps = 60
@@ -70,9 +72,10 @@ func apply() -> void:
 	if not shot:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v.vsync else DisplayServer.VSYNC_DISABLED)
 		Engine.max_fps = int(v.fps)
+		if OS.has_feature("android"): request_android_refresh(int(v.fps))
 	var vp:= get_viewport()
 	Mats.outline(int(v.outline))
-	vp.scaling_3d_scale = minf(v.scale, 0.78) if mobile and int(v.fps) == 120 else v.scale
+	vp.scaling_3d_scale = minf(v.scale, 0.73) if mobile and int(v.fps) == 120 else v.scale
 	vp.mesh_lod_threshold = ([5.0, 4.0, 3.0, 2.0] if mobile else [3.0, 1.5, 1.0, 0.7])[int(v.quality)]
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if mobile or v.scale >= 1.0 else Viewport.SCALING_3D_MODE_FSR
 	var fast := mobile and int(v.fps) == 120
@@ -82,7 +85,7 @@ func apply() -> void:
 	vp.positional_shadow_atlas_size = 0 if fast else [0,512,1024,2048][int(v.shadows)] if mobile else [0,1024,2048,4096][int(v.shadows)]
 	vp.texture_mipmap_bias = [1.2, 0.4, - 0.2][int(v.tex)]
 	RenderingServer.positional_soft_shadow_filter_set_quality([0, 1, 2, 3][int(v.shadows)])
-	RenderingServer.directional_soft_shadow_filter_set_quality([0, 1, 2, 3][int(v.shadows)])
+	RenderingServer.directional_soft_shadow_filter_set_quality(1 if fast else [0, 1, 2, 3][int(v.shadows)])
 	w.content_scale_factor = v.ui
 	changed.emit()
 
@@ -96,3 +99,28 @@ func reset() -> void:
 		Hub.rebuild(a)
 	apply()
 	save()
+
+
+# Android receives an explicit window-rate hint instead of only a Godot FPS cap.
+# The operating system may refuse this request (battery, temperature, per-app policy).
+func request_android_refresh(cap: int) -> void:
+	if cap == v6_requested_hz or not Engine.has_singleton("AndroidRuntime"): return
+	v6_requested_hz = cap
+	var runtime = Engine.get_singleton("AndroidRuntime")
+	var activity = runtime.getActivity()
+	if activity == null: return
+	var cb := func():
+		var window = activity.getWindow()
+		if window == null: return
+		var decor = window.getDecorView()
+		if decor != null and decor.has_java_method("setRequestedFrameRate"):
+			decor.setRequestedFrameRate(float(cap))
+		# Public field, via Java reflection because JavaObject exposes methods.
+		var attrs = window.getAttributes()
+		if attrs != null and attrs.has_java_method("getClass"):
+			var cls = attrs.getClass()
+			var field = cls.getField("preferredRefreshRate")
+			if field != null:
+				field.setFloat(attrs, float(cap))
+				window.setAttributes(attrs)
+	activity.runOnUiThread(runtime.createRunnableFromGodotCallable(cb))

@@ -129,7 +129,7 @@ func apply() -> void:
 	env.adjustment_brightness = v.bright
 	sun.shadow_enabled = int(v.shadows) > 0
 	sun.directional_shadow_mode = DirectionalLight3D.SHADOW_ORTHOGONAL if int(v.shadows) < 2 or (Settings.mobile and int(v.fps) == 120) else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
-	sun.directional_shadow_max_distance = 24 if Settings.mobile and int(v.fps) == 120 else (36 if int(v.shadows) < 2 else 46)
+	sun.directional_shadow_max_distance = 18 if Settings.mobile and int(v.fps) == 120 else (36 if int(v.shadows) < 2 else 46)
 	motes.emitting = int(v.fx) > 0 and not (Settings.mobile and int(v.fps) == 120)
 	motes.amount_ratio = 1.0 if int(v.fx) == 2 else 0.5
 	if not env.volumetric_fog_enabled:

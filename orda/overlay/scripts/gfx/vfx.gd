@@ -421,6 +421,7 @@ func shake(a: float) -> void:
 
 
 func hitstop(ms: float, strong:= false) -> void:
+	if is_instance_valid(Run.cur) and Run.cur.get("benchmark") == true: return
 	if _gap > 0 and (Settings.mobile or not strong):
 		return
 	var duration := minf(ms,32.0 if strong else 14.0) if Settings.mobile else ms
@@ -428,6 +429,7 @@ func hitstop(ms: float, strong:= false) -> void:
 	_gap = _stop + DB.bal.combat.hitstop.gap
 	Engine.time_scale = 0.06
 func slow(t: float, k: float) -> void:
+	if is_instance_valid(Run.cur) and Run.cur.get("benchmark") == true: return
 	_slow = t
 	_slow_k = k
 	if _stop <= 0:
