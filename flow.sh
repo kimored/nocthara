@@ -1,0 +1,3 @@
+#!/bin/bash
+# flow.sh [ui save run touch ui+ touch+ run+] : prove di flusso senza finestra, in parallelo. Col "+" girano in modalità telefono.
+cd "/d/Gioco 3D/game"; for q in ${@:-ui save run touch pad ui+ run+ touch+}; do (k=${q%+}; timeout 100 ../tools/godot/godot_console.exe --headless --path . --resolution $([ $k = $q ] && echo 1600x900 || echo 2400x1080) --fixed-fps 60 -- --dev --flow $k $([ $k = save ] || echo --nosave) $([ $k = $q ] || echo --mobile) > ../shots/flow_$q.log 2>&1; echo "== $q"; grep -aE "ERROR|KO|PROVA|pulsanti|spostam|at: .*gd|res://" ../shots/flow_$q.log | sort | uniq -c | sort -rn | head -24) & done; wait

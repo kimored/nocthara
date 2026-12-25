@@ -1,0 +1,10 @@
+tools/
+build/
+game/.godot/
+art/out/
+art/cache/
+*.blend1
+__pycache__/
+shots/
+tmp_mobile/
+backup_*/

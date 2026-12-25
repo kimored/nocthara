@@ -1,0 +1,93 @@
+extends Node
+## Impostazioni persistenti (separate dal salvataggio) e loro applicazione.
+signal changed
+
+static var PATH := "user://%ssettings.json" % ("dev_" if "--dev" in OS.get_cmdline_user_args() else "")
+const DEF := {
+	"quality": 2, "outline": 2, "scale": 1.0, "shadows": 2, "tex": 2, "fx": 2, "aa": 1, "bloom": true, "ssao": true, "vol": true, "ssr": true, "mblur": false, "vsync": true, "fps": 0, "mode": 1, "res": 0, "bright": 1.0, "shake": 1.0,
+	"v_master": .9, "v_music": .7, "v_sfx": .9, "v_ui": .8, "mute": false,
+	"sens": 1.0, "keys": {}, "pad_dead": .2, "auto_aim": true, "t_size": 1.0, "t_alpha": .75, "t_pos": {}, "vibro": true, "t_float": true,
+	"text": 1.0, "ui": 1.0, "cblind": 0, "flash": false, "cam_calm": false, "dmgnum": true, "contrast": false,
+	"lang": -1, "first": true,
+}
+var v := DEF.duplicate(true)
+var mobile := OS.has_feature("mobile") or "--mobile" in OS.get_cmdline_user_args()
+var _cb: ColorRect
+
+func _ready() -> void:
+	if FileAccess.file_exists(PATH):
+		var d = JSON.parse_string(FileAccess.get_file_as_string(PATH))
+		if d is Dictionary:
+			for k in d:
+				if v.has(k):
+					v[k] = d[k]
+	else:
+		if mobile:
+			preset(1)
+		else:
+			preset(2)
+	if v.lang < 0:
+		v.lang = 0 if OS.get_locale_language() == "it" else 1
+	apply.call_deferred()
+
+func preset(q: int) -> void:
+	v.quality = q
+	var P: Array = [
+		{"outline": 0, "scale": .7 if mobile else .8, "shadows": 0 if mobile else 1, "tex": 0, "fx": 0, "aa": 0, "bloom": true, "ssao": false, "vol": false, "ssr": false, "fps": 30 if mobile else 0},
+		{"outline": 1, "scale": .85 if mobile else 1.0, "shadows": 1, "tex": 1, "fx": 1, "aa": 1, "bloom": true, "ssao": false, "vol": false, "ssr": false, "fps": 60 if mobile else 0},
+		{"outline": 1 if mobile else 2, "scale": 1.0, "shadows": 2, "tex": 2, "fx": 2, "aa": 1, "bloom": true, "ssao": not mobile, "vol": not mobile, "ssr": not mobile, "fps": 60 if mobile else 0},
+		{"outline": 1 if mobile else 2, "scale": 1.0, "shadows": 3, "tex": 2, "fx": 2, "aa": 3, "bloom": true, "ssao": not mobile, "vol": not mobile, "ssr": not mobile, "fps": 60 if mobile else 0}]
+	v.merge(P[q], true)
+
+func put(k: String, val) -> void:
+	v[k] = val
+	if k == "quality":
+		preset(int(val))
+	apply()
+	save()
+
+func save() -> void:
+	var f := FileAccess.open(PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify(v))
+
+const RES := [Vector2i(0, 0), Vector2i(1280, 720), Vector2i(1600, 900), Vector2i(1920, 1080), Vector2i(1920, 1200), Vector2i(2560, 1080), Vector2i(2560, 1440), Vector2i(3440, 1440), Vector2i(3840, 2160)]
+
+func apply() -> void:
+	DB.lang = int(v.lang)
+	var w := get_window()
+	var shot := "--shot" in OS.get_cmdline_user_args() or DisplayServer.get_name() == "headless"
+	if not mobile and not shot:
+		var m: int = [DisplayServer.WINDOW_MODE_WINDOWED, DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN][int(v.mode)]
+		if DisplayServer.window_get_mode() != m:
+			DisplayServer.window_set_mode(m)
+		if int(v.mode) == 0 and int(v.res) > 0 and w.size != RES[int(v.res)]:
+			w.size = RES[int(v.res)]
+			w.move_to_center()
+	if not shot:
+		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v.vsync else DisplayServer.VSYNC_DISABLED)
+		Engine.max_fps = int(v.fps)
+	var vp := get_viewport()
+	Mats.outline(int(v.outline))
+	vp.scaling_3d_scale = v.scale
+	vp.mesh_lod_threshold = ([5.0, 4.0, 3.0, 2.0] if mobile else [3.0, 1.5, 1.0, .7])[int(v.quality)]
+	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if mobile or v.scale >= 1.0 else Viewport.SCALING_3D_MODE_FSR
+	vp.screen_space_aa = Viewport.SCREEN_SPACE_AA_FXAA if int(v.aa) == 1 else Viewport.SCREEN_SPACE_AA_DISABLED
+	vp.msaa_3d = [Viewport.MSAA_DISABLED, Viewport.MSAA_DISABLED, Viewport.MSAA_2X, Viewport.MSAA_4X][int(v.aa)]
+	vp.positional_shadow_atlas_size = [0, 1024, 2048, 4096][int(v.shadows)]
+	vp.texture_mipmap_bias = [1.2, .4, -.2][int(v.tex)]
+	RenderingServer.positional_soft_shadow_filter_set_quality([0, 1, 2, 3][int(v.shadows)])
+	RenderingServer.directional_soft_shadow_filter_set_quality([0, 1, 2, 3][int(v.shadows)])
+	w.content_scale_factor = v.ui
+	changed.emit()
+
+func reset() -> void:
+	var l = v.lang
+	v = DEF.duplicate(true)
+	v.lang = l
+	v.first = false
+	preset(1 if mobile else 2)
+	for a in Hub.ACTIONS:
+		Hub.rebuild(a)
+	apply()
+	save()

@@ -1,0 +1,21 @@
+{
+"max_level":50,"growth":1.07,"enemy_dmg":2.15,"enemy_hp":1.9,"boss_hp":5.4,"crowd":1.5,"crowd_max":20,"crowd_xp":0.72,"tokens":[4,3],"xp_base":130,"xp_growth":1.135,"xp_enemy_growth":1.088,
+"base":{"hp":150,"energy":100,"atk":11,"def":6,"move":1,"aspd":1,"crit":0.08,"critd":0.6,"eva":0.04,"cdr":0,"hpreg":0.004,"enreg":9,"res":0,"leech":0,"dmg":0,"backstab":0.35},
+"caps":{"crit":0.75,"eva":0.45,"cdr":0.45,"leech":0.12,"res":0.6,"aspd":2.0,"move":1.5},
+"energy_hit":3,"sprint":1.42,"run":6.6,"perfect_window":0.16,
+"combat":{"buffer":0.13,"speed":1.5,"max_speed":2.6,"combo_window":0.9,"walk":0.8,"after_hit":0.03,
+ "combo":[{"a":"atk1","mult":0.85,"hit":0.15,"can":0.27,"r":2.8,"arc":150,"tilt":0.12,"flip":false,"kb":1.2,"lunge":1.0},{"a":"atk2","mult":0.9,"hit":0.14,"can":0.26,"r":2.8,"arc":150,"tilt":-0.1,"flip":true,"kb":1.2,"lunge":1.0},{"a":"atk3","mult":1.05,"hit":0.16,"can":0.3,"r":2.9,"arc":140,"tilt":1.25,"flip":true,"kb":2.6,"lunge":1.2},{"a":"atk4","mult":1.75,"hit":0.2,"can":0.4,"r":3.4,"arc":240,"tilt":0.0,"flip":false,"kb":6.0,"lunge":1.6}],
+ "dash":{"charges":2,"cd":1.0,"time":0.16,"dist":4.8,"inv":0.24,"cancel":0.09,"atk_mult":1.3,"atk_window":0.3},
+ "lock":{"range":5.6,"deg":130,"keep":0.7,"stick":2.2,"warp":3.6},
+ "hitstop":{"hit":20,"crit":30,"fin":50,"kill":40,"skill":35,"gap":0.09},
+ "chain":{"window":1.4,"dmg":0.08,"max":4}},
+"frenzy":{"max":100,"hit":0.7,"crit":0.5,"kill":4,"skill":3,"perfect":12,"combo":2,"hurt":-14,"grace":2.6,"decay":11,"tiers":[20,45,70,95],"aspd":0.06,"move":0.03,"dmg":0.04,"cdr":0.10},
+"proc":{"depth":3,"per_tick":5,"queue":40,"dmg":1.0,"shades":3,"coef":{"atk":1.0,"dash_atk":1.0,"shadowstep":1.0,"knives":0.45,"bladedance":0.3,"flashcut":0.8,"chain":0.5,"eclipse":0.3,"judgement":1.0,"dominion":0.15,"smoke":0.4,"mark":0.5,"wave":0.35,"blast":0.4,"shade":0.3,"proc":0.3}},
+"vfx":{"cap_pc":[50,100,170],"cap_mobile":[22,40,64],"swarm_pc":[50,100,180],"swarm_mobile":[24,45,80],"ghosts_pc":[3,8,14],"ghosts_mobile":[0,4,7],"numbers":[30,50,70],"drain":3.2},
+"diff":[{"id":"normal","n":["Normale","Normal"],"lv":0,"hp":1,"dmg":1,"loot":1,"gold":1,"col":"b0b8c0"},{"id":"hard","n":["Difficile","Hard"],"lv":12,"hp":1.3,"dmg":1.2,"loot":1.35,"gold":1.4,"col":"5aa0ff"},{"id":"nightmare","n":["Incubo","Nightmare"],"lv":25,"hp":1.7,"dmg":1.45,"loot":1.8,"gold":1.9,"col":"b060ff"},{"id":"abyss","n":["Abisso","Abyss"],"lv":38,"hp":2.3,"dmg":1.8,"loot":2.5,"gold":2.6,"col":"ff4050"}],
+"modifiers":{"frenzy":{"n":["Frenesia: nemici +20% velocità","Frenzy: enemies +20% speed"],"loot":0.15},"iron":{"n":["Pelle di Ferro: nemici +35% vita","Ironhide: enemies +35% health"],"loot":0.15},"horde":{"n":["Orda: +40% nemici","Horde: +40% enemies"],"loot":0.2},"thirst":{"n":["Sete: nessuna rigenerazione vita","Thirst: no health regeneration"],"loot":0.15},"volatile":{"n":["Volatili: i nemici esplodono alla morte","Volatile: enemies explode on death"],"loot":0.2},"fortune":{"n":["Fortuna Nera: +50% Tenebri","Black Fortune: +50% Tenebri"],"loot":0.05}},
+"elite":{"swift":{"n":["Rapido","Swift"],"c":"60ffd0"},"vampire":{"n":["Vampirico","Vampiric"],"c":"ff3050"},"blazing":{"n":["Ardente","Blazing"],"c":"ff8020"},"warded":{"n":["Protetto","Warded"],"c":"60a0ff"},"splitting":{"n":["Volatile","Volatile"],"c":"c0ff40"},"shade":{"n":["Umbratile","Shadebound"],"c":"b050ff"}},
+"upgrade":{"max":10,"per":0.08,"gold":40,"ggrow":1.38},"reset_gold":60,
+"mats":{"iron":{"n":["Ferro Cinereo","Ashen Iron"],"p":22},"silk":{"n":["Filo d'Ombra","Shadow Thread"],"p":26},"essence":{"n":["Essenza Vesperale","Vesper Essence"],"p":120},"heart":{"n":["Cuore d'Eclissi","Eclipse Heart"],"p":0}},
+"potions":{"hp":{"n":["Fiala Cremisi","Crimson Vial"],"d":["Ripristina il 45% della salute","Restores 45% health"],"p":30,"max":5},"en":{"n":["Fiala d'Ametista","Amethyst Vial"],"d":["Ripristina il 70% dell'energia","Restores 70% energy"],"p":25,"max":5}}
+}

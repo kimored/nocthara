@@ -1,0 +1,138 @@
+class_name Projectile extends Node3D
+## Proiettili in pool con collisione sferica manuale (niente Area3D). team: Player lancia sui nemici e viceversa.
+static var pool: Array[Projectile] = []
+var o: Dictionary
+var src: Node
+var dir: Vector3
+var life := 1.0
+var hit := []
+var mesh: MeshInstance3D
+var lt: OmniLight3D
+var on := false
+var foe := false
+var trail_t := 0.0
+
+static func fire(source: Node, pos: Vector3, d: Vector3, opt: Dictionary) -> Projectile:
+	var p: Projectile = null
+	for q in pool:
+		if is_instance_valid(q) and not q.on:
+			p = q
+			break
+	if not p:
+		p = Projectile.new()
+		pool.append(p)
+		Run.cur.add_child(p)
+	p._go(source, pos, d.normalized(), opt)
+	return p
+
+func _init() -> void:
+	physics_interpolation_mode = PHYSICS_INTERPOLATION_MODE_OFF
+	mesh = MeshInstance3D.new()
+	mesh.cast_shadow = 0
+	add_child(mesh)
+	lt = OmniLight3D.new()
+	lt.omni_range = 3.5
+	lt.light_energy = 1.6
+	add_child(lt)
+
+func _go(source: Node, pos: Vector3, d: Vector3, opt: Dictionary) -> void:
+	src = source
+	dir = d
+	o = opt
+	life = o.get("life", 3.0)
+	hit = []
+	on = true
+	visible = true
+	foe = not source is Player
+	global_position = pos
+	rotation = Vector3(0, atan2(d.x, d.z), 0)
+	scale = Vector3.ONE
+	var col: Color = o.get("col", Color(.5, .22, 1))
+	lt.light_color = col
+	lt.visible = int(Settings.v.fx) == 2 and randi() % 3 == 0 and not Settings.mobile
+	mesh.basis = Basis()
+	match o.kind:
+		"blade":
+			mesh.mesh = VFX.arc_mesh(.62, .42, 150)
+			mesh.material_override = Mats.shader("slash")
+			mesh.set_instance_shader_parameter("prog", .62)
+			mesh.set_instance_shader_parameter("col", Color(col, 1))
+			mesh.position = Vector3(0, 0, -.4)
+		"arrow":
+			mesh.mesh = Mats.mesh("weapons", "arrow")
+			mesh.material_override = Mats.weapon_mat("arrow")
+			lt.visible = false
+			mesh.position = Vector3.ZERO
+		_:
+			if not _orb:
+				_orb = SphereMesh.new()
+				_orb.radius = .28
+				_orb.height = .56
+				_orb.radial_segments = 16
+				_orb.rings = 8
+			mesh.mesh = _orb
+			mesh.material_override = Mats.shader("glow")
+			mesh.set_instance_shader_parameter("mode", 3.0)
+			mesh.set_instance_shader_parameter("prog", 0.0)
+			mesh.set_instance_shader_parameter("col", Color(col, 1))
+			mesh.position = Vector3.ZERO
+			lt.visible = int(Settings.v.fx) > (1 if Settings.mobile else 0)
+			mesh.scale = Vector3.ONE * o.get("size", 1.0)
+static var _orb: SphereMesh
+
+func _physics_process(dt: float) -> void:
+	if not on:
+		return
+	life -= dt
+	if not is_instance_valid(src) or not Run.cur:
+		off()
+		return
+	if o.has("home") and Run.cur.player and not Run.cur.player.hidden():
+		var w: Vector3 = Run.cur.player.global_position - global_position
+		w.y = 0
+		dir = dir.slerp(w.normalized(), clampf(o.home * dt, 0, 1)).normalized()
+		rotation.y = atan2(dir.x, dir.z)
+	global_position += dir * o.spd * dt
+	trail_t -= dt
+	if trail_t <= 0 and o.kind not in ["arrow", "blade"]:
+		trail_t = .07
+		VFX.burst({"fire": "ember", "web": "dust", "void": "wisp"}.get(o.kind, "wisp"), global_position, -dir, null, .5)
+	if life <= 0 or Run.cur.layout.solid(global_position):
+		_boom()
+		return
+	if foe:
+		var p: Player = Run.cur.player
+		var d := p.global_position - global_position
+		d.y = 0
+		if d.length() < o.get("r", .3) + p.radius:
+			if p.inv > 0:
+				p.take(0, global_position, {})
+				if o.kind != "arrow":
+					return
+			p.take(o.dmg, global_position - dir, o)
+			_boom()
+	else:
+		for e in Run.cur.near_enemies(global_position, 1.0):
+			if e.dead or e.untargetable or e in hit:
+				continue
+			var d: Vector3 = e.global_position - global_position
+			d.y = 0
+			if d.length() < o.get("r", .4) + e.radius:
+				hit.append(e)
+				(src as Player).deal(e, o.mult, {"src": o.get("src", "proj"), "type": "shadow", "kb": 1.5, "d": o.get("d", 0), "via": o.get("via", [])})
+				VFX.burst("magic", e.center(), dir, o.get("col"), .6)
+				if not o.get("pierce", false):
+					off()
+					return
+		for b in Run.cur.breakables(global_position, .5):
+			b.smash()
+
+func _boom() -> void:
+	VFX.burst({"fire": "fire", "arrow": "dust", "web": "dust"}.get(o.kind, "magic"), global_position, -dir, null if o.kind != "blade" else o.get("col"), .6)
+	if foe and o.has("blast"):
+		Run.cur.hazard_blast(global_position, o.blast, o.dmg, o)
+	off()
+func off() -> void:
+	on = false
+	visible = false
+	life = 0
