@@ -39,8 +39,7 @@ func build(r: Run) -> void:
 	_flush()
 
 func inst(m: String, x: Transform3D) -> void:
-	var grouped := Settings.mobile and m in ["bones", "candles", "rubble", "roots", "mushrooms", "urn", "barrel", "crate", "crystals", "tomb"]
-	var k := m + "|0|0" if grouped else "%s|%d|%d" % [m, int(x.origin.x / 2 / CH), int(x.origin.z / 2 / CH)]
+	var k:= "%s|%d|%d" % [m, int(x.origin.x / 2 / CH), int(x.origin.z / 2 / CH)]
 	if not mm.has(k):
 		mm[k] = []
 	mm[k].append(x)
@@ -83,21 +82,20 @@ func _floors() -> void:
 		mat.set_shader_parameter("t_" + k, load("res://assets/tex/floor_%s_%s.png" % [th, k]))
 	mat.set_shader_parameter("wet", {"cata": 0.4, "pris": 0.56, "sanc": 0.34} [th])
 	mat.set_shader_parameter("dirt_amt", {"cata": 0.75, "pris": 0.5, "sanc": 0.22} [th])
-	var chunk := maxi(L.W, L.H) if Settings.mobile else CH
-	for cy in range(0, L.H, chunk):
-		for cx in range(0, L.W, chunk):
+	for cy in range(0, L.H, CH):
+		for cx in range(0, L.W, CH):
 			var s:= SurfaceTool.new()
 			s.begin(Mesh.PRIMITIVE_TRIANGLES)
 			s.set_normal(Vector3.UP)
 			var n:= 0
-			for y in range(cy, mini(cy + chunk, L.H)):
+			for y in range(cy, mini(cy + CH, L.H)):
 				var x:= cx
-				while x < mini(cx + chunk, L.W):
+				while x < mini(cx + CH, L.W):
 					if L.cell(x, y) < 0:
 						x += 1
 						continue
 					var e:= x
-					while e < mini(cx + chunk, L.W) and L.cell(e, y) >= 0:
+					while e < mini(cx + CH, L.W) and L.cell(e, y) >= 0:
 						e += 1
 					var a:= Vector3(x * 2 - 0.06, 0, y * 2 - 0.06)
 					var b:= Vector3(e * 2 + 0.06, 0, y * 2 + 2.06)

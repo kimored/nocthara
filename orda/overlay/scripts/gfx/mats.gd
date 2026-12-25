@@ -11,10 +11,7 @@ static func pbr(dir: String, name: String, shader: String, params:= {}) -> Shade
 	if _m.has(key):
 		return _m[key]
 	var m:= ShaderMaterial.new()
-	var shader_file := shader
-	if Settings.mobile and shader == "env" and name in ["bones", "candles", "rubble", "roots", "mushrooms", "urn", "barrel", "crate", "crystals", "tomb"]:
-		shader_file = "env_solid_fast"
-	m.shader = load("res://shaders/%s.gdshader" % shader_file)
+	m.shader = load("res://shaders/%s.gdshader" % shader)
 	for k in ["col", "orm", "nrm", "emi"]:
 		var t:= tex("res://assets/%s/%s_%s.png" % [dir, name, k])
 		if t:
