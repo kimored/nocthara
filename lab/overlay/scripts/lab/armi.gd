@@ -10,6 +10,8 @@ static func mat(c: Color, glow := 0.0) -> StandardMaterial3D:
 		m.emission_enabled = true
 		m.emission = c
 		m.emission_energy_multiplier = glow
+		m.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	m.cull_mode = BaseMaterial3D.CULL_DISABLED
 	return m
 
 static func _pezzo(out: ArrayMesh, points: PackedVector2Array, z: float, m: Material) -> void:
@@ -33,24 +35,85 @@ static func _pezzo(out: ArrayMesh, points: PackedVector2Array, z: float, m: Mate
 static func mesh(stile: String) -> ArrayMesh:
 	if modelli.has(stile): return modelli[stile]
 	var out := ArrayMesh.new()
-	var nero := mat(Color("14111d"))
-	var acciaio := mat(Color("474356"))
-	var luce := mat(Color("ac43ff"), 2.2)
-	var bianco := mat(Color("b7c3d5"), 0.12)
+	var nero := mat(Color("0b0913"))
+	var acciaio := mat(Color("292138"))
+	var luce := mat(Color("b42cff"), 3.8)
 	if stile == "katana":
-		_pezzo(out,PackedVector2Array([Vector2(-.045,-.34),Vector2(.045,-.34),Vector2(.045,.1),Vector2(-.045,.1)]),.035,nero)
+		# Lama sottile, singolo filo curvo, tsuba compatta e impugnatura a due mani.
+		_pezzo(out,PackedVector2Array([Vector2(-.026,-.29),Vector2(.026,-.29),Vector2(.026,.075),Vector2(-.026,.075)]),.024,nero)
 		for j in 5:
-			var y := -.31 + j*.075
-			_pezzo(out,PackedVector2Array([Vector2(-.047,y),Vector2(.047,y+.02),Vector2(.047,y+.04),Vector2(-.047,y+.02)]),.039,acciaio)
-		_pezzo(out,PackedVector2Array([Vector2(-.13,.07),Vector2(.13,.07),Vector2(.13,.115),Vector2(-.13,.115)]),.06,nero)
-		_pezzo(out,PackedVector2Array([Vector2(-.045,.11),Vector2(.045,.11),Vector2(.07,.65),Vector2(.135,1.12),Vector2(.11,1.38),Vector2(.025,1.17),Vector2(-.025,.65)]),.019,acciaio)
-		_pezzo(out,PackedVector2Array([Vector2(.026,.11),Vector2(.045,.11),Vector2(.07,.65),Vector2(.135,1.12),Vector2(.11,1.38),Vector2(.105,1.12),Vector2(.045,.65)]),.021,bianco)
+			var y := -.27+j*.063
+			_pezzo(out,PackedVector2Array([Vector2(-.027,y),Vector2(.027,y+.02),Vector2(.027,y+.037),Vector2(-.027,y+.016)]),.026,acciaio)
+		_pezzo(out,PackedVector2Array([Vector2(-.070,.06),Vector2(.070,.06),Vector2(.078,.08),Vector2(.07,.10),Vector2(-.07,.10),Vector2(-.078,.08)]),.038,nero)
+		_pezzo(out,PackedVector2Array([Vector2(-.028,.10),Vector2(.027,.10),Vector2(.037,.38),Vector2(.058,.70),Vector2(.098,.98),Vector2(.039,.90),Vector2(.012,.65),Vector2(-.016,.38)]),.012,acciaio)
+		_pezzo(out,PackedVector2Array([Vector2(.020,.10),Vector2(.027,.10),Vector2(.037,.38),Vector2(.058,.70),Vector2(.098,.98),Vector2(.056,.71),Vector2(.030,.38)]),.014,luce)
+		_edge(out,[Vector2(.027,.10),Vector2(.037,.38),Vector2(.058,.70),Vector2(.098,.98)],.027)
 	else:
-		_pezzo(out,PackedVector2Array([Vector2(-.048,-.78),Vector2(.048,-.78),Vector2(.055,1.35),Vector2(-.055,1.35)]),.047,nero)
-		for y in [-.73,-.28,.25,1.15,1.29]:
-			_pezzo(out,PackedVector2Array([Vector2(-.063,y),Vector2(.063,y),Vector2(.063,y+.05),Vector2(-.063,y+.05)]),.054,acciaio)
-		_pezzo(out,PackedVector2Array([Vector2(-.07,1.28),Vector2(.30,1.45),Vector2(.68,1.41),Vector2(.98,1.18),Vector2(1.13,.77),Vector2(.86,1.01),Vector2(.61,1.1),Vector2(.25,1.12),Vector2(.03,1.05)]),.035,nero)
-		_pezzo(out,PackedVector2Array([Vector2(.03,1.05),Vector2(.25,1.12),Vector2(.61,1.1),Vector2(.86,1.01),Vector2(1.13,.77),Vector2(.91,1.16),Vector2(.63,1.24),Vector2(.25,1.24)]),.037,luce)
-		_pezzo(out,PackedVector2Array([Vector2(.07,1.07),Vector2(.25,1.12),Vector2(.61,1.1),Vector2(.86,1.01),Vector2(1.13,.77),Vector2(.87,1.045),Vector2(.60,1.14),Vector2(.25,1.16)]),.039,mat(Color("e7b6ff"),1.7))
+		_pezzo(out,PackedVector2Array([Vector2(-.033,-.78),Vector2(.033,-.78),Vector2(.04,1.30),Vector2(-.04,1.30)]),.034,nero)
+		for y in [-.73,-.28,.25,1.15,1.25]:
+			_pezzo(out,PackedVector2Array([Vector2(-.046,y),Vector2(.046,y),Vector2(.046,y+.04),Vector2(-.046,y+.04)]),.039,acciaio)
+		_pezzo(out,PackedVector2Array([Vector2(-.07,1.22),Vector2(.30,1.43),Vector2(.69,1.39),Vector2(.99,1.14),Vector2(1.13,.66),Vector2(.86,.95),Vector2(.61,1.07),Vector2(.25,1.11),Vector2(.03,1.02)]),.025,nero)
+		_pezzo(out,PackedVector2Array([Vector2(.03,1.02),Vector2(.25,1.11),Vector2(.61,1.07),Vector2(.86,.95),Vector2(1.13,.66),Vector2(.89,1.00),Vector2(.61,1.12),Vector2(.25,1.16)]),.028,luce)
+		_edge(out,[Vector2(.03,1.02),Vector2(.25,1.11),Vector2(.61,1.07),Vector2(.86,.95),Vector2(1.13,.66)],.044)
 	modelli[stile] = out
 	return out
+
+# Due nastri incrociati per avere un alone sottile da ogni angolo, senza luci dinamiche.
+static func _edge(out: ArrayMesh, points: Array, w: float) -> void:
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(Mats.shader("lab_edge"))
+	for j in range(points.size()-1):
+		var a: Vector2=points[j]
+		var b: Vector2=points[j+1]
+		var av:=Vector3(a.x,a.y,0)
+		var bv:=Vector3(b.x,b.y,0)
+		var side:=Vector3(b.y-a.y,a.x-b.x,0).normalized()
+		for axis in [side,Vector3.BACK]:
+			for item in [[av-axis*w,0.0,0.0],[bv-axis*w,1.0,0.0],[bv+axis*w,1.0,1.0],[av-axis*w,0.0,0.0],[bv+axis*w,1.0,1.0],[av+axis*w,0.0,1.0]]:
+				st.set_uv(Vector2(item[1],item[2]))
+				st.add_vertex(item[0])
+	st.commit(out)
+
+# Pugnali esistenti: ricostruisce solo i due bordi dalla geometria della lama.
+# Campioni da sezioni dei triangoli, una volta per modello equipaggiato.
+static func pugnale(w: MeshInstance3D) -> void:
+	if w.has_meta("lab_neon"): return
+	w.set_meta("lab_neon",true)
+	var key: String=str(w.mesh.resource_path)+str(w.mesh.get_aabb())
+	if not modelli.has(key):
+		var bounds:=w.mesh.get_aabb()
+		var z0:=maxf(.085,bounds.end.z*.19)
+		var z1:=bounds.end.z-.001
+		var left: Array=[]
+		var right: Array=[]
+		for j in 19:
+			var z:=lerpf(z0,z1,j/18.0)
+			var lo:=INF
+			var hi:=-INF
+			for i in w.mesh.get_surface_count():
+				var arr:=w.mesh.surface_get_arrays(i)
+				var verts: PackedVector3Array=arr[Mesh.ARRAY_VERTEX]
+				var inds: PackedInt32Array=arr[Mesh.ARRAY_INDEX]
+				var n:=inds.size() if not inds.is_empty() else verts.size()
+				for k in range(0,n-2,3):
+					for l in 3:
+						var ia:=k+l
+						var ib:=k+(l+1)%3
+						var a:=verts[inds[ia] if not inds.is_empty() else ia]
+						var b:=verts[inds[ib] if not inds.is_empty() else ib]
+						if (a.z-z)*(b.z-z)>0 or absf(a.z-b.z)<.00001: continue
+						var x:=lerpf(a.x,b.x,(z-a.z)/(b.z-a.z))
+						lo=minf(lo,x); hi=maxf(hi,x)
+			if lo<INF:
+				left.append(Vector2(lo,z)); right.append(Vector2(hi,z))
+		var out:=ArrayMesh.new()
+		if left.size()>1:
+			_edge(out,left,.024); _edge(out,right,.024)
+			modelli[key]=out
+	if not modelli.has(key): return
+	var edge:=MeshInstance3D.new()
+	edge.mesh=modelli[key]
+	edge.rotation.x=PI*.5
+	edge.cast_shadow=GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	w.add_child(edge)

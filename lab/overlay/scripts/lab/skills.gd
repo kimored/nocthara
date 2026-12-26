@@ -11,6 +11,14 @@ static func registra() -> void:
 		var v: Array=DATA[id]
 		DB.skills[id]={"n":[NAMES[id],NAMES[id]],"d":["",""],"syn":["",""],"br":"blade","cost":0,"cd":v[0],"mult":v[1],"mr":0.0,"rng":v[2],"rad":v[2],"aim":v[3],"ult":id.ends_with("3")}
 
+func use(id: String, dir: Vector3) -> bool:
+	var used:=super(id,dir)
+	if used:
+		# Attivazione breve e localizzata sul personaggio, anche per difese e buff.
+		var c:=Color("d36aff") if id!="venom" else Color("94ff53")
+		VFX.at(2,VFX.flare.bind(p.center(),.67 if not DB.skills[id].get("ult",false) else 1.04,c,.16))
+	return used
+
 func val(id: String) -> Dictionary:
 	var v:=super(id)
 	v.cost=0
@@ -42,7 +50,7 @@ func _kat2(_v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	p.parry=.48
 	p.rig.stop_action()
 	p.start({"lab":6,"dir":d,"dur":.55,"hit":.26,"walk":.25,"can":.49,"ca":.49})
-	VFX.at(2,VFX.flare.bind(p.center()+d*.42,.75,Color("d9efff"),.18))
+	VFX.at(2,VFX.flare.bind(p.center()+d*.42,.75,Color("eac2ff"),.18))
 	return true
 
 func _kat3(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:

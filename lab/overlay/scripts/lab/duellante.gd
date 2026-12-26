@@ -10,6 +10,7 @@ var colpi_lab := 0
 func _ready() -> void:
 	super()
 	skills=Tecniche.new(self)
+	_neon_pugnali()
 
 func scegli(id: String) -> void:
 	if id==stile: return
@@ -27,13 +28,14 @@ func scegli(id: String) -> void:
 		rig.set_meta("wr","-")
 		rig.set_meta("wl","-")
 		look_from_equip(rig)
+		_neon_pugnali()
 		return
 	rig.equip("r","sword" if stile=="katana" else "scythe")
 	var w: MeshInstance3D=rig.weapons.r
 	w.mesh=Armi.mesh(stile)
 	w.material_override=null
-	w.set_meta("lab_base",Vector3(0,.12,0) if stile=="katana" else Vector3(.06,1.10,0))
-	w.set_meta("lab_tip",Vector3(.11,1.38,0) if stile=="katana" else Vector3(1.13,.77,0))
+	w.set_meta("lab_base",Vector3(0,.12,0) if stile=="katana" else Vector3(.06,1.04,0))
+	w.set_meta("lab_tip",Vector3(.098,.98,0) if stile=="katana" else Vector3(1.13,.66,0))
 	rig.set_meta("lab_pose",Pose.new(rig,self,stile))
 
 func refresh(heal:=false) -> void:
@@ -41,7 +43,11 @@ func refresh(heal:=false) -> void:
 	# Gli strumenti di prova non cambiano equipaggiamento durante il combattimento.
 
 func trail_col() -> Color:
-	return Color("c579ff") if stile=="falce" else (Color("90c9ff") if stile=="katana" else super())
+	return Color("c344ff") if stile=="falce" else (Color("d36aff") if stile=="katana" else super())
+
+func _neon_pugnali() -> void:
+	for w in rig.weapons.values():
+		Armi.pugnale(w)
 
 func _tick(dt: float) -> void:
 	super(dt)
@@ -75,7 +81,7 @@ func gesto(id: int,d: Vector3,dur: float,hit: float,walk: float,fn: Callable) ->
 	var speed:=1.0+minf(.30,tier*.055)
 	var windup:=func():
 		for tr in trails:
-			if tr.side=="r": tr.go(.32)
+			if tr.side=="r": tr.go(.26 if stile=="katana" else .36, .12 if stile=="katana" else .0)
 		Audio.play("swing",global_position)
 	start({"lab":id,"dir":d,"dur":dur,"hit":hit,"walk":walk,"spd":speed,"ca":hit+.05,"can":dur*.83,"ev":[[maxf(.025,hit-.10),windup],[hit,fn]]})
 
@@ -102,6 +108,7 @@ func fendente(d: Vector3,r: float,arc: float,mult: float,src: String,forte:=fals
 			if stile=="falce" and count<=2:
 				Run.cur.call("scarica",q+d*.9,e.center(),c)
 	if stile=="falce":
+		Run.cur.call("scarica",rig.base("r"),rig.tip("r"),c)
 		Run.cur.call("scarica",q,q+d*r+Vector3.UP*.24,c)
 	if count>0:
 		VFX.at(2,VFX.flare.bind(primo.center(),1.15 if forte else .60,c,.14))
@@ -124,7 +131,7 @@ func take(n: float,from: Vector3,o: Dictionary={}) -> bool:
 			parry=0
 			focus=minf(100,focus+40)
 			frenzy("precision",12)
-			VFX.at(2,VFX.flare.bind(center(),1.55,Color("d9efff"),.20))
+			VFX.at(2,VFX.flare.bind(center(),1.55,Color("f1c7ff"),.20))
 			Audio.play("perfect",global_position)
 			inv=.35
 			gesto(1,d,.46,.12,.25,func(): fendente(d,3.0,150,2.7,"kat2",true))

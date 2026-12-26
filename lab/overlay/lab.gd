@@ -92,6 +92,19 @@ func scegli(id: String) -> void:
 	for sh in player.shades.duplicate():
 		if is_instance_valid(sh): sh.t=0.0
 	player.shades.clear()
+	# Pulisce scie/particelle del test precedente, senza cancellare i segnali a terra dei nemici.
+	for fx in [VFX._slash,VFX._glow,VFX._flare,VFX._ghosts,VFX._dist,VFX._lights]:
+		for node in fx:
+			if node.has_meta("tw"): (node.get_meta("tw") as Tween).kill()
+			node.hide()
+	for fx in VFX.pools.values():
+		for node in fx:
+			node.emitting=false
+			node.hide()
+	VFX._late.clear()
+	for node in bolt+spettri:
+		if node.has_meta("tw"): (node.get_meta("tw") as Tween).kill()
+		node.hide()
 	player.scegli(id)
 	_loadout()
 
@@ -191,11 +204,11 @@ func _crea_bolt() -> void:
 	for layer in [0,1]:
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var m:=Armi.mat(Color("9728ff") if layer==0 else Color("f5e1ff"),1.8)
+		var m:=Armi.mat(Color("b12aff") if layer==0 else Color("f5e1ff"),4.0)
 		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 		m.cull_mode=BaseMaterial3D.CULL_DISABLED
 		st.set_material(m)
-		var w:=.037 if layer==0 else .012
+		var w:=.055 if layer==0 else .015
 		for j in 8:
 			var a:=Vector3(sin(j*2.7)*.13*sin(j*PI/8),cos(j*2.1)*.08*sin(j*PI/8),j/8.0)
 			var b:=Vector3(sin((j+1)*2.7)*.13*sin((j+1)*PI/8),cos((j+1)*2.1)*.08*sin((j+1)*PI/8),(j+1)/8.0)
@@ -218,7 +231,7 @@ func scarica(a: Vector3,b: Vector3,_col: Color) -> void:
 	m.global_transform=Transform3D(xf,a)
 	m.show()
 	var tw:=create_tween()
-	tw.tween_interval(.115)
+	tw.tween_interval(.155)
 	tw.tween_callback(m.hide)
 	m.set_meta("tw",tw)
 
@@ -256,7 +269,7 @@ func _test_lab() -> void:
 
 func _crea_spettri() -> void:
 	var mesh:=ArrayMesh.new()
-	var mat:=Armi.mat(Color("b8e4ff"),1.8)
+	var mat:=Armi.mat(Color("d16aff"),1.8)
 	mat.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
 	Armi._pezzo(mesh,PackedVector2Array([Vector2(-.04,-.25),Vector2(.04,-.25),Vector2(.04,.05),Vector2(.10,.05),Vector2(.10,.10),Vector2(.045,.1),Vector2(.09,.85),Vector2(.03,1.20),Vector2(-.03,.86),Vector2(-.04,.10),Vector2(-.09,.10),Vector2(-.09,.05),Vector2(-.04,.05)]),.024,mat)
 	for i in 4:
