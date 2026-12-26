@@ -27,15 +27,25 @@ PATCH = {
 
 func orda_start() -> void:'''),
     ],
+    "scripts/ui/hud.gd": [  # niente energia: le tecniche hanno solo la ricarica
+        ("\tgauge(Rect2(o + Vector2(116, 66), Vector2(w * 0.84, 17)), p.energy / p.s.energy, 0, Color(0.6, 0.26, 1), Color(0.28, 0.08, 0.62))\n", ""),
+        ('\ttx(o + Vector2(116 + w * 0.42, 80), "%d / %d" % [int(p.energy), int(p.s.energy)], 14, Color(0.95, 0.9, 1), 1, null, 4)\n', ""),
+    ],
+    "scripts/world/trap.gd": [  # rosso = pericolo per te; il viola e' delle tue tecniche
+        ('Color(1, .3, .05) if kind != "void" else Color(.7, .2, 1)', 'Color(1, .3, .05)'),
+    ],
+    "scripts/world/breakable.gd": [
+        ('{"pot": "hp" if randf() < .6 else "en"}', '{"pot": "hp"}'),
+    ],
     "project.godot": [
         ('config/name="NOCTHARA V14"', 'config/name="NOCTHARA Vivo"'),
-        ('config/version="1.4.1-orda.14"', 'config/version="1.4.1-vivo.2"'),
+        ('config/version="1.4.1-orda.14"', 'config/version="1.4.1-vivo.3"'),
         ('"NoctharaV014"', '"NoctharaVivo01"'),
     ],
     "export_presets.cfg": [
-        ("Nocthara-Orda-v14.apk", "Nocthara-Vivo-02.apk"),
-        ("version/code=19", "version/code=2"),
-        ('version/name="1.4.1-orda.14"', 'version/name="1.4.1-vivo.2"'),
+        ("Nocthara-Orda-v14.apk", "Nocthara-Vivo-03.apk"),
+        ("version/code=19", "version/code=3"),
+        ('version/name="1.4.1-orda.14"', 'version/name="1.4.1-vivo.3"'),
         ('"com.nocthara.v014"', '"com.nocthara.vivo01"'),
         ('package/name="NOCTHARA V14"', 'package/name="NOCTHARA Vivo"'),
     ],

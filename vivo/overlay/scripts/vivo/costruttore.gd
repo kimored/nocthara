@@ -1,6 +1,7 @@
 extends Builder
 ## Costruisce le stanze del dungeon vivente: stesso metodo di Orda (MultiMesh a blocchi, luci sfumate), ma ogni stanza ha il suo ambiente.
 const Ambienti := preload("res://scripts/vivo/ambienti.gd")
+const Trappola := preload("res://scripts/vivo/trappola.gd")
 var aria := {}
 var messi := []
 
@@ -15,6 +16,7 @@ func di(p: Vector3) -> int:
 
 func build(r: Run) -> void:
 	aria = Ambienti.ARIE[absi(hash(int(r.cfg.seed) * 13 + 5)) % Ambienti.ARIE.size()]
+	run = r
 	if Settings.mobile:
 		_alleggerisci(r)
 	super(r)
@@ -26,6 +28,7 @@ func build(r: Run) -> void:
 	for m in root.get_children():  # il bagliore sotto i muri segue il colore dell'abisso
 		if m is MultiMeshInstance3D and m.material_override is ShaderMaterial and m.material_override.get_shader_parameter("deep") is Color:
 			m.material_override.set_shader_parameter("deep", aria.abisso)
+			r.vene.append([m.material_override, "deep", aria.abisso])
 
 ## Orda ha ridotto solo i muri delle catacombe: per gli altri uso i livelli di dettaglio gia' contenuti nei modelli.
 func _alleggerisci(r) -> void:
@@ -112,6 +115,7 @@ func _abyss() -> void:
 	mi.mesh = pm
 	mi.position = Vector3(L.W, -4.7, L.H)
 	mi.material_override = Mats.shader("abyss", {"col": aria.abisso})
+	run.vene.append([mi.material_override, "col", aria.abisso])
 	mi.cast_shadow = 0
 	root.add_child(mi)
 
@@ -135,6 +139,7 @@ func _dress(rm: Dictionary) -> void:
 		usable("ritual", c, rm, PI / 4)
 	if rm.kind != "shrine":
 		_ostacoli(rm, A.ost, s)
+		_trappole(rm, A, s)
 		if rng.randf() < 0.4:
 			var q := _wall_spot(rm)
 			if q != Vector3.INF and not on_cross(rm, q, 0.3):
@@ -227,3 +232,34 @@ func _ostacoli(rm: Dictionary, tipo: String, s: Vector2) -> void:
 			for i in n:
 				var t := TAU * (i + 0.5) / n
 				_metti(rm, "statue" if i % 2 else "brazier" if n < 8 else "statue", c + u * sin(t) * a * 0.6 + v * cos(t) * b * 0.6, t + PI if lungo else -t)
+
+## Trappole a terra: una fila da attraversare oppure sparse. Mai sulle soglie, al centro o attaccate agli ostacoli.
+func _trappole(rm: Dictionary, A: Dictionary, s: Vector2) -> void:
+	if rng.randf() > (0.95 if rm.tipo in ["dura", "elite"] else 0.85):
+		return
+	var kind: String = A.get("trap", "spikes")
+	var n := rng.randi_range(6, 8) if rm.tipo in ["dura", "elite"] else rng.randi_range(4, 6)
+	var c: Vector3 = rm.c
+	var punti := []
+	if rng.randf() < 0.5:  # fila
+		var u := Vector3.RIGHT if rng.randf() < 0.5 else Vector3.BACK
+		var q := c + u.cross(Vector3.UP) * rng.randf_range(3.2, 5.0) * (1 if rng.randf() < 0.5 else -1)
+		for i in n:
+			punti.append(q + u * (i - (n - 1) * 0.5) * 2.35)
+	for i in 40:
+		punti.append(c + Vector3(rng.randf_range(-0.42, 0.42) * s.x, 0, rng.randf_range(-0.42, 0.42) * s.y))
+	var messe := 0
+	for p: Vector3 in punti:
+		if messe >= n:
+			break
+		p = Vector3(roundf(p.x), 0.02, roundf(p.z))
+		if p.distance_to(c) < 2.8 or not inside(rm, p, 1.1) or not L.walkable(p):
+			continue
+		if rm.doors.any(func(d): return L.soglia(d, rm.id).distance_to(p) < 3.4) or messi.any(func(q): return q.distance_to(p) < 2.2):
+			continue
+		var t: Trap = Trappola.crea(kind, rm.id, messe * 0.32, messe >= int(n * 0.6))
+		t.position = p
+		root.add_child(t)
+		run.trappole.append(t)
+		messi.append(p)
+		messe += 1

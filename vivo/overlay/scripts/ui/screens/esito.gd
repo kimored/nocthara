@@ -15,13 +15,18 @@ func build() -> void:
 		body.add_child(l)
 	body.add_child(UI.sep())
 	var a := UI.vbox([UI.label("La tua build", 28, UI.GOLD, true)], 8)
-	for i in r.forgia.posti:
-		a.add_child(UI.label("%s   (%d volte)" % [r.forgia.nome(i), int(r.forgia.usi.get(i, 0))], 21, r.forgia.colore(r.forgia.posti[i]).lightened(0.3)))
+	for i in r.forgia.T.size():
+		var t: Dictionary = r.forgia.T[i]
+		a.add_child(UI.label(r.forgia.nome(i), 26, r.forgia.colore(i).lightened(0.3), true))
+		a.add_child(UI.label("%s, usata %d volte su %d nemici" % [r.forgia.FORME[t.f].n, t.usi, t.colpiti], 19, UI.TXT, false, true))
+	a.add_child(UI.label("Reazioni tra essenze: %d" % r.forgia.reazioni, 21, Color("ff9ad8")))
 	var b := UI.vbox([UI.label("Il Re che hai creato", 28, UI.GOLD, true)], 8)
 	for id in r.SIGILLI:
 		var k: String = r.sigilli.get(id, "")
-		b.add_child(UI.label("%s: %s" % [r.SIGILLI[id].n, {"spezza": "spezzato", "assorbi": "assorbito", "": "mai deciso"}[k]], 21, {"spezza": Color("62c8ff"), "assorbi": Color("ff7a80"), "": UI.DIM}[k]))
-	b.add_child(UI.label("Stanze saltate in sua difesa: %d" % (r.boss.guardie if r.boss else r.ignorate()), 21, UI.TXT))
+		b.add_child(UI.label("%s: %s" % [r.SIGILLI[id].n, {"spezza": "spezzato", "assorbi": "assorbito", "lascia": "lasciato", "": "mai deciso"}[k]], 21, {"spezza": Color("62c8ff"), "assorbi": Color("ff7a80"), "lascia": UI.GOLD, "": UI.DIM}[k]))
+	if r.boss:
+		b.add_child(UI.label("Forma: %s" % r.Re.FORME[r.forma_re()].n, 24, Color(r.Re.FORME[r.forma_re()].c).lightened(0.2), true))
+	b.add_child(UI.label("Allerta massima: %d%%" % roundi(r.stat.get("allerta", 0)), 21, UI.TXT))
 	var c := UI.vbox([UI.label("Il dungeon", 28, UI.GOLD, true)], 8)
 	for s in r.storia.slice(-6):
 		c.add_child(UI.label(s, 19, UI.TXT, false, true))

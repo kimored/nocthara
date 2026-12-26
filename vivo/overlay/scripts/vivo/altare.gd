@@ -25,7 +25,7 @@ static func crea(p: Vector3, rm: int, per_sempre: bool) -> Usable:
 	return u
 
 func label() -> String:
-	return "Sposta i poteri" if fisso else "Scegli un potere"
+	return "Guarda le tecniche" if fisso else "Scegli un pezzo"
 
 func use() -> void:
 	if used:

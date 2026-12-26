@@ -3,15 +3,16 @@ extends Run
 ## Tiene le ottimizzazioni di Orda V14: riserva di nemici, preriscaldamento degli effetti, pochi attacchi per volta, danni sommati.
 const Pianta := preload("res://scripts/vivo/pianta.gd")
 const Tecniche := preload("res://scripts/vivo/tecniche.gd")
-const Reazioni := preload("res://scripts/vivo/reazioni.gd")
+const Eventi := preload("res://scripts/vivo/eventi.gd")
+const Arti := preload("res://scripts/vivo/arti.gd")
 const Re := preload("res://scripts/vivo/re.gd")
 const Altare := preload("res://scripts/vivo/altare.gd")
 const Costruttore := preload("res://scripts/vivo/costruttore.gd")
 const Ambienti := preload("res://scripts/vivo/ambienti.gd")
 const Segni := preload("res://scripts/vivo/segni.gd")
 
-const VITA_RE := 2.9
-const DANNO_RE := 0.65
+const VITA_RE := 2.5
+const DANNO_RE := 0.6
 const VITA_NEMICI := 1.8
 const DANNO_NEMICI := 1.25
 const QUANTI := {"normale": [8, 12], "dura": [12, 16], "elite": [5, 10], "sigillo": [6, 12]}
@@ -23,17 +24,18 @@ const TIPI := {
 	"fonte": {"n": "Riposo", "i": "s_star", "c": "62c8ff"},
 	"sigillo": {"n": "Sigillo", "i": "s_eye", "c": "b48cff", "s": 2},
 	"trono": {"n": "Boss", "i": "s_moon", "c": "50b0ff", "s": 3}}
-## Ogni scelta costa: spezzare indebolisce il Re ma toglie qualcosa a te, assorbire rende piu' forti tutti e due.
+## Ogni scelta costa: spezzare indebolisce il Re ma toglie qualcosa a te; assorbire ti da' un pezzo di tecnica e un potere, ma il Re prende quella forma.
 const SIGILLI := {
-	"lama": {"n": "Sigillo della Lama", "i": "s_sword",
-		"perde": "Il Re perde il vortice e la croce di lame.", "prezzo": "Tu fai il 10% di danni in meno.",
-		"tuo": "Tu fai il 20% di danni in più e il 4º colpo lancia un'onda di lame.", "suo": "Il Re usa subito vortice e croce, e il fendente scaglia lame."},
-	"ossa": {"n": "Sigillo delle Ossa", "i": "s_skull",
-		"perde": "Il Re non può più evocare servitori.", "prezzo": "La tua vita massima scende del 15%.",
-		"tuo": "La tua vita massima sale del 20% e subisci il 10% di danni in meno.", "suo": "Il Re evoca servitori fin dall'inizio."},
-	"corona": {"n": "Sigillo della Corona", "i": "s_star",
-		"perde": "Il Re ha il 25% di vita in meno.", "prezzo": "La tua energia torna il 25% più lenta.",
-		"tuo": "La tua energia torna il 40% più veloce ed Eclissi Letale è pronta in metà tempo.", "suo": "Il Re è più veloce del 15% in ogni attacco."}}
+	"lama": {"n": "Sigillo della Corruzione", "b": "Corruzione", "i": "s_eye",
+		"perde": "Il Re perde il vortice, la croce di lame e il veleno a terra.", "prezzo": "Tu fai il 6% di danni in meno.",
+		"tuo": "Il tuo 4º colpo di fila lancia un'onda di lame.", "suo": "Vhorgast diventa CORROTTO: usa subito tutti gli attacchi ad area e avvelena il terreno."},
+	"ossa": {"n": "Sigillo della Cripta", "b": "Cripta", "i": "s_skull",
+		"perde": "Il Re non può più evocare i morti.", "prezzo": "La tua vita massima scende del 5%.",
+		"tuo": "La tua vita massima sale del 10%.", "suo": "Vhorgast diventa EVOCATORE: richiama i morti fin dall'inizio."},
+	"corona": {"n": "Sigillo dell'Armatura", "b": "Armatura", "i": "s_star",
+		"perde": "Il Re ha il 30% di vita in meno e nessuna armatura.", "prezzo": "Le tue tecniche si ricaricano il 12% più lente.",
+		"tuo": "Le tue tecniche si ricaricano il 20% più in fretta.", "suo": "Vhorgast diventa CORAZZATO: subisce molti meno danni, tranne dopo i colpi pesanti."}}
+const ALLERTA := [[30, "Il Custode ti ha sentito", "le trappole dormienti si svegliano"], [60, "Il Custode ti cerca", "un cacciatore élite in ogni nuova stanza"], [90, "Il Custode è furioso", "i nemici fanno più male e il Re ha due guardie in più"]]
 
 var forgia: Tecniche
 var segni: Control
@@ -52,7 +54,12 @@ var pronto := false
 var rng_v := RandomNumberGenerator.new()
 var storia := []
 var lod := []
-var preso := {}
+var tempra := 0.0
+var allerta := 0.0
+var carico := {}
+var trappole := []
+var vene := []
+var coda := []
 
 func build() -> void:
 	rng_v.seed = hash(int(cfg.seed) * 31 + 7)
@@ -67,7 +74,7 @@ func build() -> void:
 	add_child(swarm)
 	Costruttore.new().build(self)
 	for r in layout.rooms:
-		state[r.id] = {"seen": r.id == 0, "spawned": false, "cleared": r.tipo in ["forgia", "fonte"], "sveglia": false, "da": [], "premio": "", "doppio": false, "crollata": false}
+		state[r.id] = {"seen": r.id == 0, "spawned": false, "cleared": r.tipo in ["forgia", "fonte"], "sveglia": false, "da": [], "premio": "", "doppio": false, "crollata": false, "pezzi": 0}
 		_componi(r.id, r.tipo)
 		for c in r.doors:
 			var g := Gate.make(layout.soglia(c, r.id, 0.5), layout.cors[c].hz)
@@ -77,9 +84,13 @@ func build() -> void:
 		sbarrati[c] = c % 2 == 0
 	player = Player.new()
 	add_child(player)
-	player.procs = Reazioni.new(player)
+	player.procs = Eventi.new(player)
 	player.procs.rebuild()
+	Arti.registra()
+	player.skills = Arti.new(player)
+	player.skills.run = self
 	forgia = Tecniche.new(self)
+	forgia.aggiorna()
 	player.global_position = layout.free_spot(layout.rooms[0].c + Vector3(1.5, 0, 1.5), layout.rooms[0].c)
 	cam = IsoCam.new()
 	cam.target = player
@@ -114,6 +125,7 @@ func _componi(r: int, tipo: String) -> void:
 		s.da.insert(rng_v.randi_range(0, s.da.size()), {"k": k, "e": ""})
 	s.quanti = n
 	s.premio = {"normale": "potere", "dura": "scelta", "elite": "tempra", "sigillo": "sigillo"}[tipo]
+	s.pezzi = 2 if tipo == "elite" else 1
 
 ## Un nemico pescato fra gli abitanti di quell'ambiente
 func _abitante(r: int) -> String:
@@ -156,7 +168,7 @@ func warm() -> void:
 # ---------------------------------------------------------------- riserva (da Orda)
 func prepare_pool() -> void:
 	player.control = false
-	var servono := {"skeleton|": 20, "archer|": 6, "spider|": 12, "golem|": 2, "skeleton|swift": 1}
+	var servono := {"skeleton|": 20, "archer|": 6, "spider|": 12, "golem|": 2, "skeleton|swift": 2}
 	for k in _ospiti():
 		servono[k + "|"] = int(Ambienti.TETTO[k]) + 1
 	for r in state:
@@ -227,7 +239,7 @@ func spawn(k: String, p: Vector3, el := "", summoned := false) -> Enemy:
 	var b: Array = e.get_meta("base")
 	e.max_hp = b[0]
 	e.hp = b[0]
-	e.dmg = b[1]
+	e.dmg = b[1] * (1.2 if livello_allerta() >= 3 else 1.0)
 	e.poise = b[2]
 	e.shield = b[3]
 	e.state = Enemy.S.PATROL
@@ -254,7 +266,7 @@ func spawn(k: String, p: Vector3, el := "", summoned := false) -> Enemy:
 	e.velocity = Vector3.ZERO
 	e._flash = 0.0
 	e._flash_ms = 0
-	for m in ["bar", "acc", "smoked", "back_at", "lontano"]:
+	for m in ["bar", "acc", "smoked", "back_at", "lontano", "segno", "catena"]:
 		if e.has_meta(m):
 			e.remove_meta(m)
 	e.rig.param("dissolve", 0.0)
@@ -406,26 +418,62 @@ func begin_trial() -> void:
 	if not Game.has_meta("vivo_intro"):
 		Game.set_meta("vivo_intro", true)
 		Game.open("scelta", {"titolo": "Il dungeon è vivo", "sotto": "Trova i tre sigilli, decidi quale Re affrontare, poi sconfiggilo.", "carte": [
-			{"t": "Scegli la strada", "r": "Davanti a ogni porta leggi che cosa c'è oltre, il premio e che cosa succede se la salti.", "i": "s_map", "c": "62c8ff"},
-			{"t": "Potenzia i pulsanti", "r": "Ogni stanza liberata ti dà un potere. Tu scegli su quale pulsante metterlo: Attacco, Schivata o Abilità.", "i": "s_hammer", "c": "ffb050"},
-			{"t": "Costruisci il Re", "r": "Spezzi un sigillo: il Re perde un potere, ma tu paghi un prezzo. Lo assorbi: diventate più forti tutti e due.", "i": "s_eye", "c": "b48cff"}], "bottone": "Scendi", "cb": func(_i): _primo()})
+			{"t": "Crea la tua tecnica", "r": "Parti con una sola forma. Nelle stanze trovi un'essenza e poi un comportamento: insieme diventano una super skill.", "i": "s_hammer", "c": "ffb050"},
+			{"t": "Occhio al Custode", "r": "Ogni tua mossa alza l'allerta: più sale, più il dungeon è pericoloso. Attento alle trappole a terra.", "i": "s_excl", "c": "ff594d"},
+			{"t": "Costruisci il Re", "r": "Spezzi un sigillo: il Re perde un potere, ma tu paghi. Lo assorbi: rubi il potere, ma lui cambia forma.", "i": "s_eye", "c": "b48cff"}], "bottone": "Scendi", "cb": func(_i): _primo()})
 	else:
 		_primo()
 
-## Si parte con un solo potere, sull'attacco: gli altri pulsanti si riempiono strada facendo
+## Si parte con attacco, schivata e una sola forma
 func _primo() -> void:
-	var p := _mischia(["scoppio", "lame", "veleno", "cenere"]).slice(0, 3)
-	Game.open("scelta", {"titolo": "Il tuo primo potere", "sotto": "Va sul pulsante Attacco: parte da solo a ogni 4º colpo di fila.", "carte": p.map(_carta), "cb": func(i):
-		forgia.prendi(p[i])
-		forgia.metti("attacco", p[i])
-		avviso("Attacco: %s a ogni 4º colpo" % Tecniche.POTERI[p[i]].n)})
-func _carta(id: String, piu := 1) -> Dictionary:
-	var P: Dictionary = Tecniche.POTERI[id]
-	var lv := int(forgia.livelli.get(id, 0))
-	var nota := "Nuovo potere" if lv == 0 else "Ce l'hai già: sale al livello %s" % Tecniche.ROMANI[mini(lv + piu, 3)]
-	if lv == 0 and piu > 1:
-		nota = "Nuovo, già al livello II"
-	return {"t": P.n, "righe": [[P.d.substr(0, 1).to_upper() + P.d.substr(1) + ".", UI.TXT], [nota, Color("ffd36a") if lv else Color("65e6ed")]], "i": P.i, "c": P.c, "b": "Prendi" if lv == 0 else "Migliora"}
+	var p := _mischia(Tecniche.FORME.keys()).slice(0, 3)
+	pesca(p.map(func(id): return {"tipo": "f", "i": 0, "id": id}), "Scegli la tua tecnica", "Attacco e schivata li hai già. Questa è la tua unica abilità: la farai crescere tu.", Callable(), false)
+
+## Carte con i pezzi. Alla fine, se la tecnica e' completa, la presenta con il suo nuovo nome.
+func pesca(o: Array, titolo: String, sotto: String, dopo: Callable, indietro: bool) -> void:
+	Game.open("scelta", {"titolo": titolo, "sotto": sotto, "carte": o.map(forgia.carta), "indietro": indietro, "cb": func(i):
+		if forgia.prendi(o[i]):
+			_nata(o[i].i)
+		elif o[i].tipo in ["f", "e", "c"]:
+			avviso("Tecnica: %s" % forgia.nome(o[i].i))
+		if dopo.is_valid():
+			dopo.call()})
+func _nata(i: int) -> void:
+	storia.append("Creata: %s" % forgia.nome(i))
+	Audio.play("ult", player.global_position, 1.2)
+	VFX.fx("frenzy", player.global_position)
+	VFX.ring(player.global_position, 6, forgia.colore(i), 0.8)
+	var t: Dictionary = forgia.T[i]
+	var F: Dictionary = forgia.FORME[t.f]
+	coda.append(func(): Game.open("scelta", {"titolo": forgia.nome(i), "sotto": "Hai creato una super skill: +35% di danni e raggio più ampio.", "carte": [
+		{"t": F.n, "r": F.d, "i": F.i, "c": F.c},
+		{"t": forgia.ESSENZE[t.e].n, "r": _alto(forgia.ESSENZE[t.e].d) + ".", "i": forgia.ESSENZE[t.e].i, "c": forgia.ESSENZE[t.e].c},
+		{"t": forgia.COMP[t.c].n, "r": _alto(forgia.COMP[t.c].d) + ".", "i": forgia.COMP[t.c].i, "c": forgia.COMP[t.c].c}], "bottone": "Provala", "cb": func(_i): pass}))
+func _alto(x: String) -> String:
+	return x.substr(0, 1).to_upper() + x.substr(1)
+func ricarica() -> float:
+	return {"spezza": 1.12, "assorbi": 0.8}.get(sigilli.get("corona", ""), 1.0)
+
+# ---------------------------------------------------------------- allerta del Custode
+func livello_allerta() -> int:
+	return int(allerta >= 30) + int(allerta >= 60) + int(allerta >= 90)
+func allarma(n: float) -> void:
+	var era := livello_allerta()
+	allerta = clampf(allerta + n, 0, 100)
+	stat["allerta"] = maxf(allerta, float(stat.get("allerta", 0)))
+	var ora := livello_allerta()
+	if ora > era:
+		avviso("%s: %s" % [ALLERTA[ora - 1][1], ALLERTA[ora - 1][2]])
+		storia.append(ALLERTA[ora - 1][1])
+		Audio.creature("bone", "roar", player.global_position)
+		VFX.shake(0.7)
+	elif ora < era:
+		avviso("Il Custode si calma: l'allerta scende")
+	for q in vene:  # le vene dell'abisso diventano rosse
+		q[0].set_shader_parameter(q[1], Color(q[2]).lerp(Color(0.95, 0.06, 0.04), allerta / 100.0))
+func blessing(b: String, p: Vector3) -> void:
+	super("fury" if b == "vigor" else b, p)
+	allarma(-25)
 
 func _mischia(a: Array) -> Array:
 	for i in range(a.size() - 1, 0, -1):
@@ -435,8 +483,8 @@ func _mischia(a: Array) -> Array:
 		a[j] = x
 	return a
 
-func apri_forgia(nuovo := "") -> void:
-	Game.open("forgia", {"run": self, "nuovo": nuovo})
+func apri_forgia() -> void:
+	Game.open("forgia", {"run": self})
 
 # ---------------------------------------------------------------- stanze
 func tipo(r: int) -> String:
@@ -496,6 +544,10 @@ func _sveglia(r: int) -> void:
 		return
 	s.sveglia = true
 	s.spawned = true
+	if livello_allerta() >= 2 and not s.get("caccia", false):
+		s.caccia = true
+		s.da.push_front({"k": "skeleton", "e": "swift"})
+		s.quanti += 1
 	_manda(r, {"normale": 12, "dura": 9, "elite": 10, "sigillo": 7}[tipo(r)])
 
 func _manda(r: int, n: int) -> void:
@@ -597,6 +649,8 @@ func _libera(r: int) -> void:
 	if s.premio == "":
 		return
 	stat["liberate"] = int(stat.get("liberate", 0)) + 1
+	if tipo(r) != "sigillo":
+		allarma(5 if tipo(r) == "normale" else 8)
 	if tipo(r) == "sigillo":
 		avviso("Il sigillo è esposto: decidi il suo destino")
 		await _wait(0.9)
@@ -617,34 +671,30 @@ func _libera(r: int) -> void:
 	VFX.burst("magic", p + Vector3.UP, Vector3.UP, Color(1, 0.75, 0.35), 1.4)
 	if tipo(r) != "normale":
 		Drop.spawn({"pot": "hp"}, p)
-	avviso("Stanza libera: l'altare ha un potere per te")
+	avviso("Stanza libera: l'altare ha un pezzo per te")
 
 func premio(a: Usable) -> void:
 	var s: Dictionary = state[a.room]
-	var p := _mischia(forgia.offerti())
-	if p.is_empty():
-		forgia.tempra += 0.2
-		a.spegni()
-		avviso("Tutti i poteri sono al massimo: ancora +20%")
-		return
-	# finche' c'e' un pulsante vuoto, almeno due poteri nuovi; altrimenti almeno uno da migliorare
-	var vuoto: bool = forgia.posti.values().has("")
-	p.sort_custom(func(x, y): return forgia.ha(x) != forgia.ha(y) and forgia.ha(x) != vuoto)
-	if p.size() > 3:
-		p = p.slice(0, 2) + [p[-1]]
-	var piu := 2 if s.premio == "tempra" else 1
-	Game.open("scelta", {"titolo": "Scegli un potere", "sotto": "Poi ne prenderai un altro." if s.doppio else "Gli altri restano nel dungeon.", "carte": p.map(func(id): return _carta(id, piu)), "indietro": true, "cb": func(i):
-		if s.doppio:
-			s.doppio = false
-		else:
-			a.spegni()
-		var id: String = p[i]
-		var nuovo: bool = not forgia.ha(id)
-		forgia.prendi(id, piu)
-		if nuovo:
-			apri_forgia(id)
-		else:
-			avviso("%s sale di livello" % forgia.titolo(id))})
+	var o: Array = s.get("offerta", [])
+	var m: Array = forgia.manca()
+	if o.is_empty() or s.get("per") != m:  # se rimandi, ritrovi le stesse carte
+		o = forgia.offerta(rng_v)
+		s.offerta = o
+		s.per = m
+	pesca(o, _titolo(o), "Poi ne prenderai un altro." if s.pezzi > 1 else "Gli altri restano nel dungeon.", func():
+		s.pezzi -= 1
+		s.offerta = []
+		if s.pezzi <= 0:
+			a.spegni(), true)
+func _titolo(o: Array) -> String:
+	match o[0].tipo:
+		"f":
+			return "Scegli la tua seconda tecnica"
+		"e":
+			return "Scegli un'essenza per %s" % forgia.FORME[forgia.T[o[0].i].f].n
+		"c":
+			return "Scegli un comportamento per %s" % forgia.FORME[forgia.T[o[0].i].f].n
+	return "Scegli un potenziamento"
 
 # ---------------------------------------------------------------- sigilli: la build e il boss si decidono insieme
 func decidi(r: int) -> void:
@@ -652,25 +702,79 @@ func decidi(r: int) -> void:
 	var S: Dictionary = SIGILLI[id]
 	var si := Color("7fe08a")
 	var no := Color("ff8a80")
-	Game.open("scelta", {"titolo": S.n, "sotto": "Non si può annullare. Verde: ti aiuta. Rosso: ti costa.", "largo": 560, "carte": [
-		{"t": "SPEZZA", "righe": [[S.perde, si], [S.prezzo, no], ["Una stanza che non hai ancora visto crolla, con il suo premio.", no]], "i": "s_x", "c": "62c8ff", "b": "Spezza"},
-		{"t": "ASSORBI", "righe": [[S.tuo, si], ["Recuperi il 30% della vita.", si], [S.suo, no], ["Il dungeon si agita: nuovi pericoli.", no]], "i": S.i, "c": "ff5566", "b": "Assorbi"}], "cb": func(i): sigillo(id, "assorbi" if i else "spezza")})
+	var ultimo: bool = sigilli.values().count("spezza") == 2
+	var a := {"t": "SPEZZA", "righe": [[S.perde, si], ["Tutti i suoi colpi fanno il 10% di danni in meno.", si], [S.prezzo, no], ["Una stanza che non hai ancora visto crolla. L'energia passa a un altro sigillo.", no]], "i": "s_x", "c": "62c8ff", "b": "Spezza"}
+	if ultimo:
+		a = {"t": "LASCIA", "righe": [["Ha l'energia degli altri due: non si può spezzare.", UI.TXT], ["Tu non perdi niente.", si], ["Il Re tiene questo potere: diventa %s." % Re.FORME[id].n, no]], "i": "s_lock", "c": "d8d0e8", "b": "Lascia"}
+	Game.open("scelta", {"titolo": S.n, "sotto": "Non si può annullare. Verde: ti aiuta. Rosso: ti costa.", "largo": 560, "carte": [a,
+		{"t": "ASSORBI", "righe": [[S.tuo, si], ["Rubi un pezzo per le tue tecniche.", si], [S.suo, no], ["Allerta +30, e il Re guadagna il 10% di vita.", no]], "i": S.i, "c": "ff5566", "b": "Assorbi"}], "cb": func(i): sigillo(id, "assorbi" if i else ("lascia" if ultimo else "spezza"))})
 
 func sigillo(id: String, scelta: String) -> void:
 	sigilli[id] = scelta
-	storia.append(("Spezzato: " if scelta == "spezza" else "Assorbito: ") + SIGILLI[id].n)
+	storia.append({"spezza": "Spezzato: ", "assorbi": "Assorbito: ", "lascia": "Lasciato: "}[scelta] + SIGILLI[id].b)
 	_poteri()
 	if scelta == "assorbi":
-		player.heal(player.max_hp * 0.3)
-		VFX.burst("heal", player.center())
 		VFX.fx("frenzy", player.global_position)
-	VFX.ring(player.global_position, 9, Color("62c8ff") if scelta == "spezza" else Color("ff5566"), 0.9)
+		coda.append(func():
+			var o: Array = forgia.offerta(rng_v)
+			pesca(o, "Potere rubato: " + SIGILLI[id].b, _titolo(o) + ".", Callable(), false))
+	VFX.ring(player.global_position, 9, Color("ff5566") if scelta == "assorbi" else Color("62c8ff"), 0.9)
 	VFX.shake(0.6)
 	Audio.play("ult", player.global_position, 0.8)
-	_muta(scelta)
+	if scelta != "lascia":
+		_muta(scelta)
+	allarma({"spezza": 20, "assorbi": 30, "lascia": 10}[scelta])
+	if scelta == "spezza":
+		_trasferisci()
+	if rotti() == 2:
+		coda.append(func():
+			if forgia.T.size() < 2:
+				var o: Array = _mischia(Tecniche.FORME.keys().filter(func(f): return f != forgia.T[0].f)).slice(0, 3).map(func(f): return {"tipo": "f", "i": 1, "id": f})
+				pesca(o, "La tua seconda tecnica", "Due sigilli decisi. Due essenze diverse sullo stesso nemico provocano una reazione.", Callable(), false))
 	if rotti() == 3:
 		avviso("I tre sigilli sono decisi: il Trono è aperto")
 	_porte()
+
+## L'energia di un sigillo spezzato rafforza le guardie di uno ancora intatto
+func _trasferisci() -> void:
+	var L: Array = layout.rooms.filter(func(q): return q.tipo == "sigillo" and not sigilli.has(q.sigillo))
+	if L.is_empty():
+		return
+	var q: Dictionary = _mischia(L)[0]
+	var s: Dictionary = state[q.id]
+	carico[q.sigillo] = int(carico.get(q.sigillo, 0)) + 1
+	for i in 2:
+		s.da.push_front({"k": "skeleton", "e": "swift" if i == 0 else ""})
+	s.quanti += 2
+	avviso("L'energia passa al %s: più guardie" % SIGILLI[q.sigillo].n)
+
+## La forma di Vhorgast: l'ultimo potere assorbito, altrimenti quello che gli hai lasciato
+func forma_re() -> String:
+	var f := ""
+	for id in sigilli:
+		if sigilli[id] == "assorbi":
+			f = id
+	if f == "" and rotti() == 3:
+		for id in sigilli:
+			if sigilli[id] == "lascia":
+				f = id
+	return f if f != "" else "lama"
+## Scheda prima del duello: che cosa gli hai tolto e che cosa ha
+func scheda() -> Array:
+	var f := forma_re()
+	var F: Dictionary = Re.FORME[f]
+	var righe := []
+	for id in SIGILLI:
+		var k: String = sigilli.get(id, "lascia")
+		righe.append([{"lama": "Attacchi ad area e veleno", "ossa": "Evocazione dei morti", "corona": "Armatura"}[id] + {"spezza": ":  tolti" if id == "lama" else ":  tolta", "assorbi": ":  POTENZIATI" if id == "lama" else ":  POTENZIATA", "lascia": ":  attivi" if id == "lama" else ":  attiva"}[k], {"spezza": Color("7fe08a"), "assorbi": Color("ff8a80"), "lascia": Color("ffd36a")}[k]])
+	var g := ignorate() + (2 if livello_allerta() >= 3 else 0)
+	righe.append(["Guardie: %d" % mini(g * 2, 5) if g else "Nessuna guardia", UI.TXT])
+	var o := [{"t": "Vhorgast " + F.n, "r": F.d, "i": SIGILLI[f].i, "c": F.c}, {"t": "I suoi poteri", "righe": righe, "i": "s_skull", "c": "50b0ff"}]
+	var mie := []
+	for i in forgia.T.size():
+		mie.append([forgia.nome(i), forgia.colore(i).lightened(0.3)])
+	o.append({"t": "Le tue tecniche", "righe": mie, "i": "s_hammer", "c": "ffb050"})
+	return o
 
 ## I poteri rubati al Re. Si riapplicano se le statistiche vengono ricalcolate.
 func _poteri() -> void:
@@ -678,17 +782,8 @@ func _poteri() -> void:
 		return
 	var b := Profile.stats()
 	player.s = b.duplicate(true)
-	if sigilli.get("ossa") == "spezza":
-		player.s.hp = b.hp * 0.85
-	if sigilli.get("corona") == "spezza":
-		player.s.enreg = b.enreg * 0.75
-	if sigilli.get("ossa") == "assorbi":
-		player.s.hp = b.hp * 1.2
-		var k60: float = 60.0 * DB.growth(ml)  # difesa che toglie un altro 10% di danno a quello che passa gia'
-		player.s.def = (b.def + k60) / 0.9 - k60
-	if sigilli.get("corona") == "assorbi":
-		player.s.enreg = b.enreg * 1.4
-	player.s.dmg = b.dmg + {"assorbi": 0.2, "spezza": -0.1}.get(sigilli.get("lama", ""), 0.0)
+	player.s.hp = b.hp * ({"spezza": 0.95, "assorbi": 1.1}.get(sigilli.get("ossa", ""), 1.0) + tempra)
+	player.s.dmg = b.dmg - (0.06 if sigilli.get("lama") == "spezza" else 0.0)
 	var k := player.hp / maxf(player.max_hp, 1)
 	player.max_hp = player.s.hp
 	player.hp = player.max_hp * k
@@ -730,8 +825,9 @@ func _muta(scelta: String) -> void:
 			s.da.append({"k": "skeleton", "e": "swift"})
 			s.quanti = int(s.quanti) + 1
 		s.doppio = true
+		s.pezzi += 1
 		storia.append("%s si è indurita" % layout.rooms[r].nome)
-		avviso("%s si indurisce: più pericolo, due poteri" % layout.rooms[r].nome)
+		avviso("%s si indurisce: più pericolo, un pezzo in più" % layout.rooms[r].nome)
 		return
 	var libere: Array = state.keys().filter(func(r): return tipo(r) in ["normale", "dura"] and state[r].cleared and not state[r].crollata and r != room and not state[r].get("risorta", false))
 	if libere.size():
@@ -770,11 +866,19 @@ func _boss_intro(R: Dictionary) -> void:
 		_dormi(r)
 	player.control = false
 	player.act = {}
+	avvisi.clear()
+	var letta := [false]
+	Game.open("scelta", {"titolo": "Il Re che hai creato", "sotto": Re.FORME[forma_re()].d, "carte": scheda(), "bottone": "Combatti", "cb": func(_i): letta[0] = true})
+	while not letta[0]:
+		await get_tree().process_frame
+		if not is_inside_tree():
+			return
 	var from := player.global_position
 	var dr := (R.c - from as Vector3).normalized()
 	boss = Re.new()
 	boss.sig = {"lama": "", "ossa": "", "corona": ""}.merged(sigilli, true)
-	boss.guardie = ignorate()
+	boss.guardie = ignorate() + (2 if livello_allerta() >= 3 else 0)
+	boss.forma = forma_re()
 	boss.setup("boss_king", ml + 1)
 	boss.position = R.c
 	add_child(boss)
@@ -811,7 +915,7 @@ func _boss_intro(R: Dictionary) -> void:
 	boss.engage()
 	Game.hud.boss_bar(boss)
 	if boss.guardie:
-		avviso("I morti di %s difendono il Re" % ("una stanza saltata" if boss.guardie == 1 else "%d stanze saltate" % boss.guardie))
+		avviso("I morti del dungeon difendono il Re")
 
 func _on_boss_dead(b: Actor) -> void:
 	enemies.erase(b)
@@ -839,7 +943,7 @@ func _finish(win: bool) -> void:
 	player.control = false
 	Hub.clear()
 	VFX.time_reset()
-	print("VIVO fine ", "vittoria" if win else "sconfitta", " t ", roundi(stat.t), " stanze ", stat.get("stanze", 0), " liberate ", stat.get("liberate", 0), " uccisi ", stat.kills, " sigilli ", sigilli, " usi ", forgia.usi)
+	print("VIVO fine ", "vittoria" if win else "sconfitta", " t ", roundi(stat.t), " stanze ", stat.get("stanze", 0), " liberate ", stat.get("liberate", 0), " uccisi ", stat.kills, " sigilli ", sigilli, " tecniche ", range(forgia.T.size()).map(func(i): return "%s[%s] x%d" % [forgia.nome(i), forgia.T[i].f, forgia.T[i].usi]), " reazioni ", forgia.reazioni, " allerta ", roundi(allerta), " forma ", forma_re())
 	Game.open("esito", {"win": win, "run": self})
 
 func _on_kill(e: Enemy) -> void:
@@ -848,6 +952,7 @@ func _on_kill(e: Enemy) -> void:
 		player.target = null
 	if over:
 		return
+	forgia.morto(e)
 	stat.kills += 1
 	if e.elite != "":
 		stat.elites += 1
@@ -857,7 +962,7 @@ func _on_kill(e: Enemy) -> void:
 		Drop.spawn({"orb": 1}, e.global_position)
 
 func open_chest(u: Usable) -> void:
-	Drop.spawn({"pot": "hp" if randf() < 0.6 else "en"}, u.global_position + Vector3(0.5, 0, 0.5))
+	Drop.spawn({"pot": "hp"}, u.global_position + Vector3(0.5, 0, 0.5))
 	for i in 2:
 		Drop.spawn({"orb": 1}, u.global_position + Vector3(0.5, 0, 0.5))
 	u.set_meta("opened", true)
@@ -889,40 +994,20 @@ func vial(_q: Vector3) -> void:
 	if sigilli.get("lama") == "assorbi":
 		player.skills.wave(player.aim, 0.9, {"d": 1, "via": ["forgia"]})
 
+## Colpire con i pugnali accorcia l'attesa delle tecniche
 func contact(e: Enemy, src: String, back: bool) -> void:
-	if not src in ["atk", "dash_atk", "shadowstep", "bladedance", "flashcut", "knives", "chain", "smoke"]:
+	if not src in ["atk", "dash_atk"]:
 		return
-	var carica: bool = (e.is_boss and e.get("busy")) or (e.state == Enemy.S.ATTACK and e.atk.has("hit") and e.atk.t < e.atk.hit)
-	if src == "smoke":
-		e.set_meta("smoked", stat.t)
+	for i in forgia.T.size():
+		if player.cds.has("tec%d" % i):
+			player.cds["tec%d" % i] -= 0.12
 	if stat.t - float(get_meta("premio_t", -5.0)) < 0.4:
 		return
-	var n := 0.0
-	if src == "bladedance" and stat.t - float(e.get_meta("smoked", -5.0)) < 2:
-		n = 6.25
-	elif back and stat.t - float(e.get_meta("back_at", -5.0)) >= 3:
+	var carica: bool = e.state == Enemy.S.ATTACK and e.atk.has("hit") and e.atk.t < e.atk.hit
+	if (back and stat.t - float(e.get_meta("back_at", -5.0)) >= 3) or (carica and not e.is_boss):
 		e.set_meta("back_at", stat.t)
-		n = 6.25
-	elif carica and not e.is_boss:
-		n = 6.25
-	if src == "shadowstep" and e.id == "archer" and carica:
-		e.interrupt()
-		e.stun(0.6)
-		n = 7.5
-	if n > 0:
 		set_meta("premio_t", stat.t)
-		player.frenzy("precision", n)
-
-func priority_target(rag: float) -> Enemy:
-	var best: Enemy = null
-	var bd := rag
-	for e in enemies:
-		if e.id == "archer" and not e.dead:
-			var d := player.flat_to(e.global_position).length()
-			if d < bd and not layout.muro(player.global_position, e.global_position):
-				bd = d
-				best = e
-	return best
+		player.frenzy("precision", 6.25)
 
 func dmg_number(e: Enemy, n: float, _o: Dictionary) -> void:
 	e.set_meta("bar", 3.0)
@@ -941,6 +1026,8 @@ func _process(dt: float) -> void:
 	super(dt)
 	if not pronto:
 		return
+	if coda.size() and Game.stack.is_empty() and not over and not player.dead:
+		(coda.pop_front() as Callable).call()
 	for a in avvisi.duplicate():
 		a.t += dt
 		if a.t > 5.0:
@@ -959,5 +1046,3 @@ func _physics_process(dt: float) -> void:
 	if not pronto:
 		return
 	super(dt)
-	if sigilli.get("corona") == "assorbi" and player.cds.has(Profile.d.ult):
-		player.cds[Profile.d.ult] -= dt

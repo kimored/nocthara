@@ -88,7 +88,7 @@ func _prova(n: int) -> bool:
 		if not _stanza([0], opz.pop_back()):
 			return false
 	for i in 3:
-		if not _nuova(range(2, rooms.size()) if i < 2 else range(2, rooms.size()), "event", "sigillo", {"lama": "Sigillo della Lama", "ossa": "Sigillo delle Ossa", "corona": "Sigillo della Corona"}[sig[i]]):
+		if not _nuova(range(2, rooms.size()) if i < 2 else range(2, rooms.size()), "event", "sigillo", {"lama": "Sigillo della Corruzione", "ossa": "Sigillo della Cripta", "corona": "Sigillo dell'Armatura"}[sig[i]]):
 			return false
 		rooms[-1].sigillo = sig[i]
 	while opz.size():

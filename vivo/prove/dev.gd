@@ -1,7 +1,7 @@
 extends Node
 ## Giocatore automatico per provare le discese senza telefono. Solo con: -- --dev [--seme=N] [--giri=N] [--stile=tutto|sigilli] [--sigilli=spezza|assorbi|misto] [--foto=cartella] [--scene=cartella: solo le foto delle schermate principali]
 ## Non gioca come una persona: serve a trovare blocchi, errori e squilibri grossi.
-var o := {"giri": "1", "stile": "tutto", "sigilli": "misto", "foto": "", "schiva": "0.6", "scene": ""}
+var o := {"giri": "1", "stile": "tutto", "sigilli": "misto", "foto": "", "schiva": "0.6", "scene": "", "forma": "", "prova": ""}
 var giro := 0
 var path := PackedVector3Array()
 var pt := 0.0
@@ -44,6 +44,11 @@ func _process(dt: float) -> void:
 	var r = Game.run
 	if Game.busy or not is_instance_valid(r) or not r.get("pronto"):
 		return
+	if o.prova != "":
+		if not occupato:
+			occupato = true
+			_prova(r)
+		return
 	if o.scene != "":
 		if not occupato:
 			occupato = true
@@ -63,24 +68,25 @@ func _schermo(s, r) -> void:
 	if o.foto != "" and not s.has_meta("visto"):
 		s.set_meta("visto", true)
 		return
-	match str(s.name).rstrip("0123456789@"):
+	match ("scelta" if s.args.has("carte") else str(s.name).rstrip("0123456789@")):
 		"scelta":
 			var i := 0
-			if not s.args.has("bottone") and s.args.carte[0].t != "SPEZZA":
-				i = randi() % s.args.carte.size()
-			if s.args.carte[0].t == "SPEZZA":
+			var s0: bool = s.args.carte[0].t in ["SPEZZA", "LASCIA"]
+			if s0:
 				i = {"spezza": 0, "assorbi": 1}.get(o.sigilli, randi() % 2)
+			elif not s.args.has("bottone"):
+				i = randi() % s.args.carte.size()
+				if o.forma != "" and s.args.titolo.contains("tecnica"):
+					for j in s.args.carte.size():
+						if r.forgia.FORME[o.forma].n == s.args.carte[j].t:
+							i = j
 			s.close()
 			s.args.cb.call(i)
 		"forgia":
-			var F = s.args.run.forgia
-			if s.args.get("nuovo", "") != "":
-				var v: Array = F.posti.keys().filter(func(a): return F.posti[a] == "")
-				F.metti(v[0] if v.size() else F.posti.keys()[randi() % 3], s.args.nuovo)
 			s.close()
 		"esito":
 			giro += 1
-			print("GIRO ", giro, " seme ", r.cfg.seed, " vince ", s.args.win, " tempo ", roundi(r.stat.t), " duello ", roundi(r.stat.get("duello", 0)), " liberate ", r.stat.get("liberate", 0), " danni ", roundi(r.player.dmg_taken), "/", roundi(r.player.max_hp), " fiale ", Profile.d.pot.hp, " max nemici ", massimo, " re ", roundi(r.boss.hp) if r.boss and is_instance_valid(r.boss) else -1, " fuori ", r.stat.get("fuori", 0))
+			print("GIRO ", giro, " seme ", r.cfg.seed, " vince ", s.args.win, " tempo ", roundi(r.stat.t), " duello ", roundi(r.stat.get("duello", 0)), " liberate ", r.stat.get("liberate", 0), " danni ", roundi(r.player.dmg_taken), "/", roundi(r.player.max_hp), " fiale ", Profile.d.pot.hp, " max nemici ", massimo, " re ", roundi(r.boss.hp) if r.boss and is_instance_valid(r.boss) else -1, " trappole ", r.stat.get("trappole", 0), "/", r.stat.get("trappole_nemici", 0), " tec ", r.forgia.T.map(func(t): return "%s/%s/%s" % [t.f, t.e, t.c]), " forma ", r.forma_re(), " allerta ", roundi(r.stat.get("allerta", 0)))
 			massimo = 0
 			if giro >= int(o.giri):
 				get_tree().quit()
@@ -117,8 +123,8 @@ func _physics_process(dt: float) -> void:
 		Hub.bot.attack = bd < 4.5
 		Hub.bot.aim = p.flat_to(e.global_position)
 		if bd < 5:
-			for q in ["ult", "skill3", "skill2", "skill1"]:
-				if randf() < 0.01:
+			for q in ["skill2", "skill1"]:
+				if randf() < 0.05:
 					Hub.press(q)
 		if bd < 2.0 + e.radius:
 			meta = p.global_position
@@ -198,7 +204,103 @@ func _la(r, p: Vector3) -> void:
 func _via() -> void:
 	while Game.stack.size():
 		Game.back()
+func _aspetta(s: float) -> void:
+	for i in int(s * 60):
+		await get_tree().physics_frame
+## --prova=scatto|pugnali|esplosione|danza: tutte le essenze e i comportamenti di quella forma, piu' casse e forme del Re
+func _prova(r) -> void:
+	_via()
+	r.coda.clear()
+	r.player.inv = 9999
+	var F = r.forgia
+	var B: Array = r.breaks.filter(func(b): return not b.secret and r.layout.room_at(b.global_position) > 1)
+	if B.size():
+		_la(r, B[0].global_position + Vector3(0.9, 0, 0))
+		var n: int = r.breaks.size()
+		await _aspetta(1.5)
+		print("PROVA casse vicino ", n, " -> ", r.breaks.size())
+	F.aggiungi(o.prova)
+	F.aggiungi("danza" if o.prova != "danza" else "scatto")
+	var male := 0
+	var stanza: Dictionary = r.layout.rooms.filter(func(q): return r.combattimento(q.id))[0]
+	for e in F.ESSENZE:
+		for c in F.COMP:
+			F.T[0].e = e
+			F.T[0].c = c
+			F.T[1].e = "ombra" if e != "ombra" else "sangue"
+			F.T[1].c = ""
+			F.aggiorna()
+			var s: Dictionary = r.state[stanza.id]
+			s.cleared = false
+			_la(r, stanza.c)
+			for i in 5:
+				if s.da.size() < 8:
+					s.da.append({"k": "skeleton", "e": ""})
+			await _aspetta(0.6)
+			var vivi: Array = r.enemies.filter(func(x): return not x.dead)
+			for i in vivi.size():
+				vivi[i].global_position = r.layout.free_spot(r.player.global_position + Vector3(1.6, 0, 0).rotated(Vector3.UP, i * 0.5), r.player.global_position)
+				vivi[i].max_hp = 3000.0
+				vivi[i].hp = 3000.0 if i % 2 else 5.0
+			var u: int = F.T[0].usi
+			var h: int = F.T[0].colpiti
+			var rz: int = F.reazioni
+			for b in ["skill1", "skill2"]:
+				r.player.cds.clear()
+				r.player.aim = Vector3.RIGHT
+				Hub.press(b)
+				await _aspetta(1.4 if b == "skill1" else 1.0)
+			var danno := 0.0
+			for x in vivi:
+				if is_instance_valid(x) and x.hp < x.max_hp:
+					danno += x.max_hp - x.hp
+			var ok: bool = F.T[0].usi > u and F.T[0].colpiti > h and danno > 0
+			male += int(not ok)
+			print("PROVA ", "ok " if ok else "MALE ", o.prova, "/", e, "/", c, " nemici ", vivi.size(), " colpiti ", F.T[0].colpiti - h, " danno ", roundi(danno), " reazioni ", F.reazioni - rz, " fps ", Engine.get_frames_per_second())
+	print("PROVA fine ", o.prova, " combinazioni ", F.ESSENZE.size() * F.COMP.size(), " male ", male)
+	get_tree().quit()
+## --scene=cartella --forma=lama|ossa|corona: solo quella forma del Re (e una trappola)
+func _solo_re(r) -> void:
+	_via()
+	r.coda.clear()
+	r.player.inv = 9999
+	r.forgia.aggiungi("danza")
+	if r.trappole.size() and o.forma == "lama":
+		var t = r.trappole[0]
+		_la(r, t.global_position + Vector3(1.8, 0, 1.8))
+		for q in 400:
+			await get_tree().physics_frame
+			if t.hot > 0:
+				break
+		await _f("trappola", 1)
+	for id in ["lama", "ossa", "corona"]:
+		if id != o.forma:
+			r.sigillo(id, "spezza")
+	r.sigillo(o.forma, "assorbi")
+	r.coda.clear()
+	_la(r, r.layout.rooms[1].c)
+	await _aspetta(1.0)
+	await _f("re_scheda_" + o.forma)
+	if Game.stack.size():
+		var s = Game.stack[-1]
+		_via()
+		s.args.cb.call(0)
+	await _aspetta(4.5)
+	r.boss.set_physics_process(false)
+	for f in ["lama", "ossa", "corona"]:  # stesso Re, tre vesti
+		r.boss.forma = f
+		r.boss.veste = Color(r.boss.FORME[f].c)
+		r.boss.rig.scale = Vector3.ONE * (1.14 if f == "corona" else 1.0)
+		r.boss.vesti()
+		if f == "lama":
+			r.boss.pozza(r.player.global_position)
+		_la(r, r.boss.global_position + Vector3(2.6, 0, 2.6))
+		await _f("re_" + f, 2)
+	get_tree().quit()
 func _scene(r) -> void:
+	if o.forma != "":
+		_solo_re(r)
+		return
 	var L = r.layout
 	var trova := func(T: String) -> int: return L.rooms.filter(func(q): return q.tipo == T)[0].id
 	await _f("1_intro")
@@ -206,19 +308,41 @@ func _scene(r) -> void:
 	r._primo()
 	await _f("1b_primo")
 	_via()
-	r.forgia.prendi("scoppio")
-	r.forgia.metti("attacco", "scoppio")
+	r.forgia.T.clear()
+	r.forgia.aggiungi("scatto")
 	await _f("2_forgia_stanza")
 	r.player.inv = 999
 	_la(r, L.soglia(0, 0, -2.0))
 	await _f("3_porta_trono")
-	r.forgia.prendi("veleno", 2)
-	r.apri_forgia("veleno")
-	await _f("4_dove")
-	Game.stack[-1].close()
-	r.forgia.metti("schivata", "veleno")
+	r.pesca(r.forgia.offerta(r.rng_v), "Scegli un'essenza per Scatto", "Gli altri restano nel dungeon.", Callable(), true)
+	await _f("4_essenza")
+	_via()
+	r.forgia.monta(0, "e", "veleno")
+	r.pesca(r.forgia.offerta(r.rng_v), "Scegli un comportamento per Scatto", "Gli altri restano nel dungeon.", Callable(), true)
+	await _f("4b_comportamento")
+	_via()
+	r.forgia.monta(0, "c", "detona")
+	r._nata(0)
+	await _f("4c_nata", 12)
+	_via()
+	r.forgia.aggiungi("danza")
+	r.forgia.monta(1, "e", "fulmine")
 	r.apri_forgia()
-	await _f("4_forgia")
+	await _f("4d_forgia")
+	_via()
+	for f in r.forgia.FORME:  # una foto di ogni tecnica in azione
+		var q: Dictionary = L.rooms.filter(func(x): return r.combattimento(x.id))[0]
+		_la(r, q.c)
+		await get_tree().create_timer(1.6, true, false, true).timeout
+		var ess: String = ["veleno", "ombra", "fulmine", "sangue"][r.forgia.FORME.keys().find(f)]
+		r.forgia.T[0].f = f
+		r.forgia.T[0].e = ess
+		r.forgia.T[0].c = ["detona", "insegue", "persiste", "duplica"][r.forgia.FORME.keys().find(f)]
+		r.forgia.aggiorna()
+		r.player.cds.clear()
+		Hub.press("skill1")
+		await get_tree().create_timer(0.35, true, false, true).timeout
+		await _f("t_%s_%s" % [f, ess], 1)
 	_via()
 	for q in L.rooms:
 		if q.id > 1:
@@ -237,14 +361,19 @@ func _scene(r) -> void:
 	r.decidi(s)
 	await _f("6_decidi")
 	_via()
-	r.sigillo("lama", "assorbi")
-	r.sigillo("ossa", "assorbi")
-	r.sigillo("corona", "spezza")
+	r.sigillo("ossa", "spezza")
+	r.sigillo("corona", "assorbi")
+	r.coda.clear()
+	r.sigillo("lama", "spezza")
+	r.coda.clear()
 	await _f("7_muta", 10)
 	_la(r, L.soglia(0, 0, -2.0))
 	await _f("8_trono_aperto")
 	_la(r, L.soglia(0, 1, -3.0))
 	Hub.bot = {"skip": true}
+	await get_tree().create_timer(1.5, true, false, true).timeout
+	await _f("8b_scheda")
+	_schermo(Game.stack[-1], r)
 	await get_tree().create_timer(6.0, true, false, true).timeout
 	_la(r, L.rooms[1].c + Vector3(3, 0, 3))
 	await _f("9_duello", 60)

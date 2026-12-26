@@ -6,7 +6,6 @@ const CHIARO := Color("fff4dc")
 const PERICOLO := Color("ff594d")
 const ACQUA := Color("65e6ed")
 const FONDO := Color(0.035, 0.015, 0.07, 0.86)
-const PREMI := {"potere": "un potere", "scelta": "un potere e una fiala", "tempra": "un potere già forte (+2 livelli) e una fiala"}
 var run
 var orol := 0.0
 var consiglio := ""
@@ -53,7 +52,9 @@ func premio(r: int) -> String:
 	var s: Dictionary = run.state[r]
 	if s.premio == "":
 		return "nessuno"
-	return PREMI.get(s.premio, "") + (", due volte" if s.doppio else "")
+	var m: Array = run.forgia.manca()
+	var cosa: String = "un potenziamento" if m.is_empty() else {"f": "una nuova tecnica", "e": "un'essenza", "c": "un comportamento"}[m[1]]
+	return cosa + (" e altri %d pezzi" % (s.pezzi - 1) if s.pezzi > 2 else (" e un altro pezzo" if s.pezzi == 2 else "")) + (", più una fiala" if s.premio != "potere" else "")
 
 ## Righe del cartello: che cosa c'e' oltre, il premio, la conseguenza
 func righe(c: int, r: int) -> Array:
@@ -65,9 +66,9 @@ func righe(c: int, r: int) -> Array:
 		return [["Scorciatoia murata", PERICOLO], ["Si sposta quando decidi un sigillo", CHIARO]]
 	match T:
 		"forgia":
-			return [["Qui puoi spostare i poteri sui pulsanti", CHIARO]]
+			return [["Qui rivedi le tue tecniche", CHIARO]]
 		"fonte":
-			return [["Nessun nemico", CHIARO], ["Fonte esaurita" if _usata(r) else "Premio: 35% di vita e una benedizione", ORO]]
+			return [["Nessun nemico", CHIARO], ["Fonte esaurita" if _usata(r) else "Premio: 35% di vita e allerta -25", ORO]]
 		"trono":
 			if run.rotti() < 3:
 				return [["Chiuso: sigilli %d su 3" % run.rotti(), PERICOLO], _re()]
@@ -76,16 +77,21 @@ func righe(c: int, r: int) -> Array:
 		return [["Già liberata", CHIARO]]
 	var o := [["%s  ·  %d nemici" % [run.TIPI[T].n, int(s.quanti)], [CHIARO, CHIARO, Color("ffb070"), PERICOLO][run.TIPI[T].s]], [run.folla(r), CHIARO]]
 	if T == "sigillo":
-		o.append([{"lama": "Decide la spada del Re", "ossa": "Decide i servitori del Re", "corona": "Decide vita e velocità del Re"}[run.layout.rooms[r].sigillo], ORO])
+		var id: String = run.layout.rooms[r].sigillo
+		o.append([{"lama": "Decide veleno e attacchi ad area del Re", "ossa": "Decide se il Re evoca i morti", "corona": "Decide vita e armatura del Re"}[id], ORO])
+		if run.carico.has(id):
+			o.append(["Ha assorbito l'energia di un altro sigillo", PERICOLO])
 		o.append(["Le grate si chiudono quando lo sfidi", CHIARO])
 	else:
 		o.append(["Premio: " + premio(r), ORO])
 		o.append(["Le grate si chiudono all'ingresso" if T == "elite" else "Si può attraversare senza combattere", CHIARO])
+		if run.trappole.any(func(t): return t.stanza == r):
+			o.append(["Trappole a terra", PERICOLO])
 		o.append(["Se la salti: i suoi morti difendono il Re", Color("9fd8ff")])
 	return o
 func _re() -> Array:
 	var n: int = run.ignorate()
-	return ["Guardie in arrivo: %d per le stanze non liberate" % mini(n * 2, 5) if n else "Nessuna guardia: hai liberato tutto", Color("9fd8ff")]
+	return ["Guardie per le stanze saltate: %d" % mini(n * 2, 5) if n else "Hai liberato tutto: nessuna guardia in più", Color("9fd8ff")]
 func _usata(r: int) -> bool:
 	return run.usables.any(func(u): return u.room == r and u.kind == "shrine" and u.used)
 
@@ -143,7 +149,7 @@ func _cartello(c: int, tutto: bool) -> void:
 	for x in R:
 		w = maxf(w, UI.bold().get_string_size(x[0], 0, -1, UI.fs(21)).x + 60)
 	var h := 66.0 + R.size() * 31
-	var b := Rect2(Vector2(clampf(q.x - w * 0.5, 40, size.x - w - 40), clampf(q.y - h - 20, 110 + 44 * run.avvisi.size(), size.y - h - 330)), Vector2(w, h))
+	var b := Rect2(Vector2(clampf(q.x - w * 0.5, 40, size.x - w - 40), clampf(q.y - h - 20, 142 + 44 * run.avvisi.size(), size.y - h - 330)), Vector2(w, h))
 	if b.end.y > size.y - 580:  # lascia liberi i pulsanti
 		b.position.x = minf(b.position.x, size.x - 830 - w)
 	if b.position.y < 370:
@@ -197,56 +203,78 @@ func _tecniche() -> void:
 	var F = run.forgia
 	var sf := TouchPad.safe()
 	var o := Vector2(40 + sf.x, 205 + sf.y)
-	for a in F.posti:
-		var id: String = F.posti[a]
-		var l := clampf(1.0 - (run.stat.t - F.lampo[a]) * 1.6, 0, 1)
-		var c: Color = F.colore(id)
-		draw_rect(Rect2(o, Vector2(306, 44)), Color(c.r * 0.6 * l, c.g * 0.6 * l, c.b * 0.6 * l, 0.62 + 0.3 * l))
-		draw_rect(Rect2(o, Vector2(4, 44)), c)
-		if id != "":
-			icona(F.POTERI[id].i, o + Vector2(28, 22), 34)
-		testo(o + Vector2(54, 29), F.nome(a), 17, CHIARO.lerp(c, l * 0.5) if id != "" else Color(0.6, 0.56, 0.68), 0, 244)
-		o.y += 50
-	if not Game.hud.touch.visible:
-		return
-	# il potere si vede sul pulsante che lo fa partire
+	for i in F.T.size():
+		var t: Dictionary = F.T[i]
+		var c: Color = F.colore(i)
+		var l := clampf(1.0 - (run.stat.t - t.lampo) * 1.6, 0, 1)
+		var piena: bool = F.completa(i)
+		draw_rect(Rect2(o, Vector2(316, 78)), Color(c.r * 0.5 * l, c.g * 0.5 * l, c.b * 0.5 * l, 0.64 + 0.3 * l))
+		draw_rect(Rect2(o, Vector2(5, 78)), c)
+		testo(o + Vector2(16, 27), F.nome(i), 20 if piena else 18, ORO if piena else CHIARO, 0, 290)
+		var x := 30.0
+		for q in ["f", "e", "c"]:
+			var P: Dictionary = F.PEZZI[q][1]
+			var m := o + Vector2(x, 54)
+			draw_circle(m, 18, FONDO)
+			if t[q] != "":
+				icona(P[t[q]].i, m, 31)
+				draw_arc(m, 18, 0, TAU, 28, Color(P[t[q]].c), 2, true)
+			else:
+				draw_arc(m, 18, 0, TAU, 28, Color(0.45, 0.4, 0.55), 2, true)
+				testo(m + Vector2(0, 7), "?", 18, Color(0.6, 0.55, 0.7), 1)
+			x += 44
+		o.y += 86
+	var tocco: bool = Game.hud.touch.visible
 	var pad: TouchPad = Game.hud.touch
-	for a in F.posti:
-		var id: String = F.posti[a]
-		if id == "":
-			continue
-		var c: Color = F.colore(id)
-		var l := clampf(1.0 - (run.stat.t - F.lampo[a]) * 1.6, 0, 1)
-		for b in F.AZIONI[a].b:
-			var q := pad.pos_of(b)
-			var R := pad.rad(b)
-			if l > 0:
-				draw_arc(q, R + 6 + 26 * (1.0 - l), 0, TAU, 48, Color(c, l), 7, true)
-			var m := q + Vector2(-0.72, -0.72) * R
-			var z := 24.0 if a == "attacco" else 18.0
-			draw_circle(m, z, FONDO)
-			icona(F.POTERI[id].i, m, z * 1.7)
-			draw_arc(m, z, 0, TAU, 28, c, 3, true)
-		if a == "attacco":  # quattro tacche: alla quarta parte il potere
-			var q := pad.pos_of("attack")
-			var R := pad.rad("attack") + 15
-			for i in 4:
-				var t := -PI * 0.5 + (i - 1.5) * 0.24
-				draw_arc(q, R, t - 0.1, t + 0.1, 8, c if i < run.player.combo else Color(0.5, 0.46, 0.6, 0.9), 9, true)
+	for n in ["skill2", "skill3", "potion2"]:
+		pad.btn[n].visible = n == "skill2" and F.T.size() > 1
+	pad.btn.ult.visible = false
+	for ic in Game.hud.icons:
+		ic.visible = ic.id != "" and ic.id != "pot_en"
+	if not tocco:
+		return
+	# sul pulsante: colore dell'essenza, simboli dei pezzi montati
+	for i in F.T.size():
+		var b := "skill%d" % (i + 1)
+		var t: Dictionary = F.T[i]
+		var c: Color = F.colore(i)
+		var q := pad.pos_of(b)
+		var R := pad.rad(b)
+		var l := clampf(1.0 - (run.stat.t - t.lampo) * 1.6, 0, 1)
+		draw_arc(q, R + 4, 0, TAU, 48, Color(c, 0.9), 5 if F.completa(i) else 3, true)
+		if l > 0:
+			draw_arc(q, R + 6 + 26 * (1.0 - l), 0, TAU, 48, Color(c, l), 7, true)
+		for k in [["e", Vector2(-0.8, -0.66)], ["c", Vector2(0.8, -0.66)]]:
+			if t[k[0]] != "":
+				var P: Dictionary = F.PEZZI[k[0]][1][t[k[0]]]
+				var m: Vector2 = q + k[1] * R
+				draw_circle(m, 19, FONDO)
+				icona(P.i, m, 32)
+				draw_arc(m, 19, 0, TAU, 28, Color(P.c), 3, true)
 
 func _testata() -> void:
 	var m := size.x * 0.5
 	if not run.boss:
-		var w := 420.0
-		draw_rect(Rect2(m - w * 0.5, 22, w, 58), FONDO)
+		var w := 460.0
+		draw_rect(Rect2(m - w * 0.5, 22, w, 92), FONDO)
 		var i := 0
 		for id in ["lama", "ossa", "corona"]:
-			var x := m - w * 0.5 + 34 + i * 40
+			var x := m - w * 0.5 + 34 + i * 42
 			var k = run.sigilli.get(id, "")
-			icona(run.SIGILLI[id].i, Vector2(x, 51), 28, Color("62c8ff") if k == "spezza" else (PERICOLO if k == "assorbi" else Color(0.4, 0.37, 0.5)))
+			icona(run.SIGILLI[id].i, Vector2(x, 47), 30, {"spezza": Color("62c8ff"), "assorbi": PERICOLO, "lascia": ORO, "": Color(0.4, 0.37, 0.5)}[k])
 			i += 1
-		testo(Vector2(m + 62, 59), "Il Trono è aperto" if run.rotti() == 3 else "Sigilli  %d / 3" % run.rotti(), 24, ORO, 1)
-	var y := 118.0 if not run.boss else 168.0
+		testo(Vector2(m + 66, 55), "Il Trono è aperto" if run.rotti() == 3 else "Sigilli  %d / 3" % run.rotti(), 24, ORO, 1)
+		var a: float = run.allerta / 100.0
+		var b := Rect2(m - w * 0.5 + 170, 84, w - 194, 12)
+		var c := Color("ffd36a").lerp(PERICOLO, clampf(a * 1.3, 0, 1))
+		var lv: int = run.livello_allerta()
+		testo(Vector2(m - w * 0.5 + 20, 97), ["Allerta", "Allerta I", "Allerta II", "Allerta III"][lv], 20, CHIARO if lv == 0 else c)
+		draw_rect(b.grow(2), Color(0, 0, 0, 0.8))
+		draw_rect(Rect2(b.position, Vector2(b.size.x * a, b.size.y)), c)
+		for g in run.ALLERTA:
+			var x: float = b.position.x + b.size.x * g[0] / 100.0
+			draw_line(Vector2(x, b.position.y - 3), Vector2(x, b.end.y + 3), CHIARO, 2)
+	var y := 150.0 if not run.boss else 168.0
 	for a in run.avvisi:
 		var al := clampf(minf(a.t * 5, 5.0 - a.t), 0, 1)
 		var w := UI.bold().get_string_size(a.s, 0, -1, UI.fs(23)).x + 50
@@ -276,6 +304,9 @@ func _colpi() -> void:
 		draw_colored_polygon(PackedVector2Array([m + v * 26, m + v.orthogonal() * 15 - v * 8, m - v.orthogonal() * 15 - v * 8]), PERICOLO)
 
 func urgente() -> bool:
+	for q in run.trappole:
+		if q.stanza == run.room and q.minaccia(run.player.global_position):
+			return true
 	for e in run.tokens:
 		if is_instance_valid(e) and not e.dead and e.atk.has("hit"):
 			var m: float = e.atk.hit - e.atk.t
@@ -294,8 +325,6 @@ func urgente() -> bool:
 				if d.dot(f) > -0.2 and d.dot(f) < h.a and absf(d.cross(f).y) < h.b * 0.5 + 0.3:
 					return true
 	return false
-func pronta(id: String) -> bool:
-	return not run.player.cds.has(id) and run.player.energy >= run.player.skills.val(id).cost
 
 func _suggerisci() -> void:
 	var p: Player = run.player
@@ -308,16 +337,14 @@ func _suggerisci() -> void:
 			consiglio = "dodge"
 		elif p.hp < p.max_hp * 0.35 and int(Profile.d.pot.hp) > 0 and not p.cds.has("pot_hp"):
 			consiglio = "potion1"
-		elif pronta("shadowstep") and run.priority_target(p.skills.val("shadowstep").rng):
-			consiglio = "skill1"
 		else:
-			var n: int = p.area(p.global_position, 3.3).size()
-			if (n >= 6 or (run.boss and n >= 1)) and pronta("eclipse"):
-				consiglio = "ult"
-			elif (n >= 3 or (run.boss and n >= 1)) and pronta("bladedance"):
-				consiglio = "skill3"
-			elif n >= 4 and pronta("smoke"):
-				consiglio = "skill2"
+			for i in run.forgia.T.size():
+				if p.cds.has("tec%d" % i):
+					continue
+				var f: Dictionary = run.forgia.FORME[run.forgia.T[i].f]
+				if run.forgia.vicini(p.global_position, minf(f.rng, 6.0)).size() >= (1 if run.boss else 3):
+					consiglio = "skill%d" % (i + 1)
+					break
 	if consiglio != "":
 		var pad: TouchPad = Game.hud.touch
-		draw_arc(pad.pos_of(consiglio), pad.rad(consiglio) + 7, 0, TAU, 64, ACQUA, 6 + 2 * sin(Time.get_ticks_msec() * 0.009), true)
+		draw_arc(pad.pos_of(consiglio), pad.rad(consiglio) + 11, 0, TAU, 64, ACQUA, 6 + 2 * sin(Time.get_ticks_msec() * 0.009), true)
