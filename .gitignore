@@ -9,3 +9,9 @@ shots/
 tmp_mobile/
 backup_*/
 /vivo-build/
+/lab-build/
+/orda-build/
+/dist/
+nocthara/.godot/
+nocthara/assets/
+nocthara/orda_meshes/

@@ -48,6 +48,64 @@ static func mesh(stile: String) -> ArrayMesh:
 		_pezzo(out,PackedVector2Array([Vector2(-.028,.10),Vector2(.027,.10),Vector2(.037,.38),Vector2(.058,.70),Vector2(.098,.98),Vector2(.039,.90),Vector2(.012,.65),Vector2(-.016,.38)]),.012,acciaio)
 		_pezzo(out,PackedVector2Array([Vector2(.020,.10),Vector2(.027,.10),Vector2(.037,.38),Vector2(.058,.70),Vector2(.098,.98),Vector2(.056,.71),Vector2(.030,.38)]),.014,luce)
 		_edge(out,[Vector2(.027,.10),Vector2(.037,.38),Vector2(.058,.70),Vector2(.098,.98)],.027)
+	elif stile == "mago_aura":
+		# Tre piani incrociati leggerissimi con shader radiale a dissolvenza morbida (aura sui palmi).
+		var st:=SurfaceTool.new()
+		st.begin(Mesh.PRIMITIVE_TRIANGLES)
+		st.set_material(Mats.shader("lab_hand_aura"))
+		var r:=.19
+		for axes in [[Vector3.RIGHT,Vector3.UP],[Vector3.BACK,Vector3.UP],[Vector3.RIGHT,Vector3.BACK]]:
+			var ax: Vector3=axes[0]*r
+			var ay: Vector3=axes[1]*r
+			var pts: Array=[[-ax-ay,Vector2(0,0)],[ax-ay,Vector2(1,0)],[ax+ay,Vector2(1,1)],[-ax-ay,Vector2(0,0)],[ax+ay,Vector2(1,1)],[-ax+ay,Vector2(0,1)]]
+			for item in pts:
+				st.set_uv(item[1])
+				st.add_vertex(item[0])
+		st.commit(out)
+	elif stile == "shuriken_hand":
+		# Shuriken compatto e proporzionato al palmo (raggio 11 cm) per quando è impugnato in mano.
+		var arg := mat(Color("7a7090"))
+		var pts_h := PackedVector2Array([
+			Vector2(0,.115),Vector2(.032,.032),Vector2(.115,0),Vector2(.032,-.032),
+			Vector2(0,-.115),Vector2(-.032,-.032),Vector2(-.115,0),Vector2(-.032,.032)
+		])
+		_pezzo(out,pts_h,.006,arg)
+		_pezzo(out,PackedVector2Array([Vector2(0,.12),Vector2(.014,.045),Vector2(0,.025),Vector2(-.014,.045)]),.008,luce)
+		_pezzo(out,PackedVector2Array([Vector2(.12,0),Vector2(.045,.014),Vector2(.025,0),Vector2(.045,-.014)]),.008,luce)
+		_pezzo(out,PackedVector2Array([Vector2(0,-.12),Vector2(.014,-.045),Vector2(0,-.025),Vector2(-.014,-.045)]),.008,luce)
+		_pezzo(out,PackedVector2Array([Vector2(-.12,0),Vector2(-.045,.014),Vector2(-.025,0),Vector2(-.045,-.014)]),.008,luce)
+	elif stile == "shuriken":
+		# Stella ninja affilata e ben leggibile dall'alto: 4 lame larghe bicolore + nucleo brillante.
+		var argento := mat(Color("7a7090"))
+		var core_w := mat(Color("f4d8ff"), 4.2)
+		var pts := PackedVector2Array([
+			Vector2(0,.36),Vector2(.09,.10),Vector2(.36,0),Vector2(.10,-.09),
+			Vector2(0,-.36),Vector2(-.09,-.10),Vector2(-.36,0),Vector2(-.10,.09)
+		])
+		_pezzo(out,pts,.014,nero)
+		_pezzo(out,PackedVector2Array([Vector2(0,.36),Vector2(.08,.11),Vector2(0,.07),Vector2(-.03,.15)]),.016,argento)
+		_pezzo(out,PackedVector2Array([Vector2(.36,0),Vector2(.11,-.08),Vector2(.07,0),Vector2(.15,.03)]),.016,argento)
+		_pezzo(out,PackedVector2Array([Vector2(0,-.36),Vector2(-.08,-.11),Vector2(0,-.07),Vector2(.03,-.15)]),.016,argento)
+		_pezzo(out,PackedVector2Array([Vector2(-.36,0),Vector2(-.11,.08),Vector2(-.07,0),Vector2(-.15,-.03)]),.016,argento)
+		_pezzo(out,PackedVector2Array([Vector2(0,.37),Vector2(.03,.14),Vector2(0,.08),Vector2(-.03,.14)]),.018,luce)
+		_pezzo(out,PackedVector2Array([Vector2(.37,0),Vector2(.14,.03),Vector2(.08,0),Vector2(.14,-.03)]),.018,luce)
+		_pezzo(out,PackedVector2Array([Vector2(0,-.37),Vector2(.03,-.14),Vector2(0,-.08),Vector2(-.03,-.14)]),.018,luce)
+		_pezzo(out,PackedVector2Array([Vector2(-.37,0),Vector2(-.14,.03),Vector2(-.08,0),Vector2(-.14,-.03)]),.018,luce)
+		_pezzo(out,PackedVector2Array([Vector2(0,.06),Vector2(.06,0),Vector2(0,-.06),Vector2(-.06,0)]),.020,core_w)
+	elif stile == "ghiaccio":
+		# Cristallo di ghiaccio 3D sfaccettato (punta glaciale ciano + nucleo bianco).
+		var ice := mat(Color("48d8ff"), 2.6)
+		var frost := mat(Color("e4fbff"), 3.6)
+		_pezzo(out,PackedVector2Array([Vector2(0,0),Vector2(.16,.35),Vector2(.12,1.15),Vector2(0,1.65),Vector2(-.12,1.15),Vector2(-.16,.35)]),.09,ice)
+		_pezzo(out,PackedVector2Array([Vector2(0,.20),Vector2(.08,.55),Vector2(0,1.58),Vector2(-.08,.55)]),.11,frost)
+	elif stile == "meteora":
+		# Cristallo di lava / meteora infuocata spigolosa (niente sfera liscia!).
+		var lava := mat(Color("ff4808"), 3.2)
+		var gold := mat(Color("ffd24a"), 4.0)
+		var rock := mat(Color("240c08"))
+		_pezzo(out,PackedVector2Array([Vector2(0,.52),Vector2(.34,.28),Vector2(.46,-.08),Vector2(.22,-.44),Vector2(-.26,-.42),Vector2(-.48,-.04),Vector2(-.30,.32)]),.32,rock)
+		_pezzo(out,PackedVector2Array([Vector2(0,.56),Vector2(.24,.22),Vector2(.38,-.06),Vector2(.14,-.40),Vector2(-.18,-.36),Vector2(-.38,-.04),Vector2(-.22,.26)]),.36,lava)
+		_pezzo(out,PackedVector2Array([Vector2(0,.34),Vector2(.22,0),Vector2(0,-.34),Vector2(-.22,0)]),.39,gold)
 	else:
 		_pezzo(out,PackedVector2Array([Vector2(-.033,-.78),Vector2(.033,-.78),Vector2(.04,1.30),Vector2(-.04,1.30)]),.034,nero)
 		for y in [-.73,-.28,.25,1.15,1.25]:

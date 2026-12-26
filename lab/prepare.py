@@ -18,7 +18,6 @@ patch("scripts/core/game.gd",'"Diagnosi V13   /   Preparazione effetti"','"Pugna
 patch("scripts/world/run.gd","player = Player.new()","player = load(\"res://scripts/lab/duellante.gd\").new()")
 patch("scripts/gfx/rig.gd",'\ttree.advance(dt)\n','\ttree.advance(dt)\n\tif has_meta("lab_pose"):\n\t\tget_meta("lab_pose").aggiorna(dt)\n')
 patch("scripts/gfx/rig.gd",'\tvar w: MeshInstance3D = weapons[side]\n\treturn sk.global_transform', '\tvar w: MeshInstance3D = weapons[side]\n\tif w.has_meta("lab_tip"):\n\t\treturn sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_" + side)) * w.transform * (w.get_meta("lab_base") as Vector3).lerp(w.get_meta("lab_tip"), u)\n\treturn sk.global_transform')
-patch("scripts/ui/ui.gd",'var p := "res://assets/ui/%s.png" % n','var p := "res://assets/ui/%s.svg" % n if n.begins_with("skills/kat") or n.begins_with("skills/fal") else "res://assets/ui/%s.png" % n')
 for file in ("project.godot","export_presets.cfg"):
     patch(file,"NOCTHARA V14","NOCTHARA Armeria")
     patch(file,"1.4.1-orda.14","1.4.1-lab.3")
