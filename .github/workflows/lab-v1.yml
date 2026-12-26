@@ -1,0 +1,60 @@
+name: Armeria Android V1
+on:
+  push:
+    branches: [weapon-lab-prototype]
+    paths: ['lab/**', '.github/workflows/lab-v1.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install Godot 4.8 and Android templates
+        run: |
+          set -eux
+          url=https://github.com/godotengine/godot/releases/download/4.8-stable
+          curl --fail --location --retry 3 "$url/Godot_v4.8-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          curl --fail --location --retry 3 "$url/Godot_v4.8-stable_export_templates.tpz" -o /tmp/templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          unzip -j /tmp/templates.tpz templates/android_debug.apk templates/android_release.apk templates/version.txt -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+          sdkmanager 'platforms;android-36' 'build-tools;36.1.0' 'platform-tools'
+      - name: Configure separate debug signing
+        run: |
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=NOCTHARA,C=IT"
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+      - name: Export isolated project
+        run: |
+          python3 lab/prepare.py
+          mkdir -p dist
+          godot --headless --path lab-build --import
+          godot --headless --path lab-build --fixed-fps 60 --quit-after 6000 -- --mobile --lab-test 2>&1 | tee lab-test.log
+          grep -q 'LAB FINE 0' lab-test.log
+          if grep -q 'SCRIPT ERROR' lab-test.log; then exit 1; fi
+          godot --headless --path lab-build --export-debug Android "$PWD/dist/Nocthara-Armeria-01.apk"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose dist/Nocthara-Armeria-01.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocthara-Armeria-01
+          path: dist/Nocthara-Armeria-01.apk
