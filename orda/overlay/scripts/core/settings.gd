@@ -75,7 +75,7 @@ func apply() -> void:
 		if OS.has_feature("android"): request_android_refresh(int(v.fps))
 	var vp:= get_viewport()
 	Mats.outline(int(v.outline))
-	vp.scaling_3d_scale = minf(v.scale, 0.73) if mobile and int(v.fps) == 120 else v.scale
+	vp.scaling_3d_scale = minf(v.scale, 0.65) if mobile and int(v.fps) == 120 else v.scale
 	vp.mesh_lod_threshold = ([5.0, 4.0, 3.0, 2.0] if mobile else [3.0, 1.5, 1.0, 0.7])[int(v.quality)]
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if mobile or v.scale >= 1.0 else Viewport.SCALING_3D_MODE_FSR
 	var fast := mobile and int(v.fps) == 120
@@ -124,3 +124,53 @@ func request_android_refresh(cap: int) -> void:
 				field.setFloat(attrs, float(cap))
 				window.setAttributes(attrs)
 	activity.runOnUiThread(runtime.createRunnableFromGodotCallable(cb))
+
+# Android 11+: hint the actual Vulkan SurfaceView, not only the window.
+# Called on the Android UI thread; older Android versions retain window hints.
+func _request_surface_rate(view, cap: float, depth := 0) -> bool:
+	if view == null or depth > 12: return false
+	if view.has_java_method("getHolder"):
+		var holder = view.getHolder()
+		if holder != null:
+			var surface = holder.getSurface()
+			if surface != null and surface.has_java_method("setFrameRate") and surface.isValid():
+				surface.setFrameRate(cap, 0)
+				return true
+	if view.has_java_method("getChildCount") and view.has_java_method("getChildAt"):
+		for i in mini(int(view.getChildCount()), 32):
+			if _request_surface_rate(view.getChildAt(i), cap, depth + 1): return true
+	return false
+
+func v10_surface_hint(cap: float) -> void:
+	if not Engine.has_singleton("AndroidRuntime"): return
+	var runtime = Engine.get_singleton("AndroidRuntime")
+	var activity = runtime.getActivity()
+	if activity == null: return
+	var cb := func():
+		var window = activity.getWindow()
+		if window == null: return
+		var decor = window.getDecorView()
+		if decor != null:
+			var ok := _request_surface_rate(decor, cap)
+			print("V10 surface vote ", cap, " applied ", ok)
+	activity.runOnUiThread(runtime.createRunnableFromGodotCallable(cb))
+
+var v13_power = null
+
+# Public Android thermal APIs. No temperature permissions or privileged access.
+func v13_thermal(headroom := false) -> Dictionary:
+	var result := {"status": -1, "headroom": -1.0, "save": -1}
+	if not Engine.has_singleton("AndroidRuntime"): return result
+	if v13_power == null:
+		var activity = Engine.get_singleton("AndroidRuntime").getActivity()
+		if activity == null: return result
+		v13_power = activity.getSystemService("power")
+	if v13_power == null: return result
+	if v13_power.has_java_method("getCurrentThermalStatus"):
+		result.status = int(v13_power.getCurrentThermalStatus())
+	if v13_power.has_java_method("isPowerSaveMode"):
+		result.save = int(v13_power.isPowerSaveMode())
+	if headroom and v13_power.has_java_method("getThermalHeadroom"):
+		var h := float(v13_power.getThermalHeadroom(0))
+		if is_finite(h) and h >= 0.0: result.headroom = h
+	return result

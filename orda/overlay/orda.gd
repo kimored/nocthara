@@ -8,9 +8,8 @@ const CARDS:= [
 ]
 const BENCH_DURATION := 40.0
 const BENCH_TARGETS := [24, 24, 24, 24]
-const BENCH_LABELS := ["A1 PBR", "B1 Arena fast", "B2 Arena fast", "A2 PBR"]
-const BENCH_MATERIAL := [false, true, true, false]
-const BENCH_SCALES := [0.73, 0.73, 0.73, 0.73]
+const BENCH_LABELS := ["0-10s", "10-20s", "20-30s", "30-40s"]
+const BENCH_SCALES := [0.65, 0.65, 0.65, 0.65]
 const BENCH_TICKS := [60, 60, 60, 60]
 const GOALS:= ["Elimina 12 guardie", "Abbatti l'arciere prima del terzo tiro", "Schiva 2 colpi del colosso"]
 var reserves:= {"skeleton": [], "archer": [], "golem": []}
@@ -100,6 +99,11 @@ var phase_spawn_peak := 0.0
 var v8_gpu: Array = [[],[],[],[]]
 var v10_hz: Array = [[],[],[],[]]
 var v10_120 := [0,0,0,0]
+var v13_status: Array = [[],[],[],[]]
+var v13_headroom := [-1.0,-1.0,-1.0,-1.0]
+var v13_start := -1
+var v13_save := -1
+var v13_thermal_clock := 0.0
 var v11_materials: Array = []
 var v11_cache := {}
 var v8_phys: Array = [[],[],[],[]]
@@ -255,12 +259,11 @@ func prepare_render_warmup() -> void:
 	var start := Time.get_ticks_usec()
 	var before := pipeline_counts()
 	_shadows()
-	prepare_arena_materials()
-	# Render both material variants while the loading overlay is still present.
-	set_arena_fast(true)
-	for i in 12: await get_tree().process_frame
-	set_arena_fast(false)
-	for i in 12: await get_tree().process_frame
+	var t := Settings.v13_thermal()
+	v13_start = t.status
+	v13_save = t.save
+	# Original arena materials only; no second material family to warm.
+	for i in 6: await get_tree().process_frame
 	await VFX.preload_orda_effects(player.center())
 	# Warm blade/arrow/orb pipelines and allocate a small reusable projectile pool.
 	for i in 12:
@@ -316,6 +319,7 @@ func begin_trial() -> void:
 	_shadows()
 	VFX.time_reset()
 	pipe_base = pipeline_counts()
+	if OS.has_feature("android"): Settings.v10_surface_hint(float(Settings.v.fps))
 	launch()
 	if "--orda-ui-test" in OS.get_cmdline_user_args() and OS.has_feature("editor"): test_settings.call_deferred()
 	if "--orda-perf-test" in OS.get_cmdline_user_args() and OS.has_feature("editor"): perf_sample.call_deferred()
@@ -460,8 +464,9 @@ func apply_benchmark_phase(p: int) -> void:
 	v8_probe = 0.0
 	# One change at each boundary; warmup frames are excluded from comparisons.
 	Engine.physics_ticks_per_second = BENCH_TICKS[p]
-	if p == 0 or BENCH_MATERIAL[p] != BENCH_MATERIAL[p - 1]:
-		set_arena_fast(BENCH_MATERIAL[p])
+	var thermal := Settings.v13_thermal(true)
+	v13_headroom[p] = thermal.headroom
+	if thermal.status >= 0: v13_status[p].append(thermal.status)
 	if not is_equal_approx(get_viewport().scaling_3d_scale, BENCH_SCALES[p]):
 		get_viewport().scaling_3d_scale = BENCH_SCALES[p]
 	player.cds.clear()
@@ -485,7 +490,7 @@ func apply_benchmark_phase(p: int) -> void:
 			e.dmg *= 0.25
 			e.max_hp *= 3.0
 			e.hp = e.max_hp
-	print("V12 phase ", p, " scale ", get_viewport().scaling_3d_scale, " ticks ", Engine.physics_ticks_per_second, " mobs ", enemies.size())
+	print("V13 phase ", p, " scale ", get_viewport().scaling_3d_scale, " ticks ", Engine.physics_ticks_per_second, " mobs ", enemies.size())
 
 func _process(dt: float) -> void:
 	super(dt)
@@ -524,6 +529,11 @@ func _process(dt: float) -> void:
 			v8_render[bench_phase].append(RenderingServer.viewport_get_measured_render_time_cpu(rid))
 			v8_phys[bench_phase].append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
 			v8_process[bench_phase].append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
+			v13_thermal_clock += 0.2
+			if v13_thermal_clock >= 1.0:
+				v13_thermal_clock = 0.0
+				var t := Settings.v13_thermal()
+				if t.status >= 0: v13_status[bench_phase].append(t.status)
 	v6_probe_clock += real_dt
 	if v6_probe_clock >= 0.25 and DisplayServer.get_name() != "headless":
 		v6_probe_clock = 0.0
@@ -651,16 +661,15 @@ func finish(win: bool) -> void:
 	playing = false
 	over = true
 	Hub.bot.clear()
-	set_arena_fast(false)
 	Engine.physics_ticks_per_second = v8_baseline_ticks
 	get_viewport().scaling_3d_scale = v8_baseline_scale
-	report = "40 s | 24 mob | Scala 73% | Fisica 60 Hz | 2 s warmup/fase"
+	report = "40 s | 24 mob | PBR | Scala 65% | Fisica 60 Hz"
 	for i in BENCH_TARGETS.size():
 		var a: Array = bench_frames[i]
-		report += "\n%s | %.1f FPS | P99 %.1f ms | Mob %.1f" % [BENCH_LABELS[i], average_fps(a), percentile(a,0.99), sample_mean(v8_mobs[i])]
+		report += "\n%s | %.1f FPS | P99 %.1f ms | Mob %.1f | T %s | H %s" % [BENCH_LABELS[i], average_fps(a), percentile(a,0.99), sample_mean(v8_mobs[i]),str(v13_status[i].max()) if not v13_status[i].is_empty() else "ND",("%.2f" % v13_headroom[i]) if v13_headroom[i]>=0.0 else "ND"]
 		report += "\nGPU %.1f | Fis %.1f | Display %.0f-%.0f Hz (%d%% a 120) | Stalli %d" % [sample_mean(v8_gpu[i]),sample_mean(v8_phys[i]),float(v10_hz[i].min()) if not v10_hz[i].is_empty() else 0.0,float(v10_hz[i].max()) if not v10_hz[i].is_empty() else 0.0,roundi(100.0*v10_120[i]/maxi(1,v10_hz[i].size())),v8_stall[i]]
 	var live_pipe := pipeline_counts() - pipe_base
-	report += "\nWarmup %.1fs | Pipeline draw/spec: prima %d/%d, gioco %d/%d" % [warm_ms/1000.0, warm_pipe.x,warm_pipe.y,live_pipe.x,live_pipe.y]
+	report += "\nT iniziale %s | Risparmio %s | Warm %.1fs | Pipeline gioco %d/%d" % [str(v13_start) if v13_start>=0 else "ND",str(v13_save) if v13_save>=0 else "ND",warm_ms/1000.0,live_pipe.x,live_pipe.y]
 	print("ORDA end ", win, " ", stat.t, " ", report)
 	present(true)
 
@@ -697,7 +706,7 @@ func present(final: bool) -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(column)
 	panel.theme = UI.theme()
-	var title:= "DIAGNOSI V12" if final else "SCEGLI UN POTERE"
+	var title:= "DIAGNOSI V13" if final else "SCEGLI UN POTERE"
 	var subtitle: String = report if final else ("Obiettivo riuscito   +10% vita" if success else "Obiettivo mancato") + "\nProssima ondata   " + GOALS[stage + 1]
 	for l in [UI.label(title, 62, UI.GOLD, true), UI.label(subtitle, 25, UI.TXT)]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -756,7 +765,7 @@ func draw_trial() -> void:
 	var gold:= Color("ffd36a")
 	var aqua:= Color("65e6ed")
 	var remaining := maxi(0, ceili(BENCH_DURATION - elapsed))
-	var line := "TEST V12    %02ds     %d/%d FPS" % [remaining, Engine.get_frames_per_second(), int(Settings.v.fps)]
+	var line := "TEST V13    %02ds     %d/%d FPS" % [remaining, Engine.get_frames_per_second(), int(Settings.v.fps)]
 	var detail := "%s | %d mob | test automatico" % [BENCH_LABELS[bench_phase], enemies.size()]
 	overlay.draw_rect(Rect2(mid - 360, 26, 720, 94), Color(0.035, 0.015, 0.07, 0.86))
 	overlay.draw_string(UI.bold(), Vector2(mid - 355, 63), line, HORIZONTAL_ALIGNMENT_CENTER, 710, 29, gold)

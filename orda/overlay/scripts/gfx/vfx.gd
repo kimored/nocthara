@@ -280,11 +280,14 @@ func light(pos: Vector3, col: Color, e:= 4.0, r:= 6.0, t:= 0.25) -> void:
 	tw.tween_property(l, "light_energy", 0.0, t)
 	tw.tween_callback(func (): l.visible = false); l.set_meta("tw", tw)
 
+func decal_capacity() -> int:
+	return 16 if Settings.mobile and int(Settings.v.fps) == 120 else 40
+
 func blood(pos: Vector3, col:= Color(0.25, 0.01, 0.01), sc:= 1.0) -> void:
 	if _fxn == 0 or not ok(0.8):
 		return
 	var d: Decal
-	if _decals.size() < 40:
+	if _decals.size() < decal_capacity():
 		d = Decal.new()
 		d.texture_albedo = load("res://assets/tex/p_blood.png")
 		d.cull_mask = 1
@@ -296,7 +299,11 @@ func blood(pos: Vector3, col:= Color(0.25, 0.01, 0.01), sc:= 1.0) -> void:
 		_decals.append(d)
 		d.set_meta("id", 0)
 	else:
-		d = _next(_decals, "decal")
+		# Restrict indexing even if the player warmed a larger pool in a different profile.
+		var limit := mini(decal_capacity(), _decals.size())
+		idx["decal"] = (idx.get("decal", -1) + 1) % limit
+		d = _decals[idx["decal"]]
+		if d.has_meta("tw") and d.get_meta("tw") is Tween: (d.get_meta("tw") as Tween).kill()
 	var s:= randf_range(0.7, 1.6) * sc
 	d.size = Vector3(s, 0.6, s)
 	d.rotation.y = randf() * TAU
@@ -304,8 +311,10 @@ func blood(pos: Vector3, col:= Color(0.25, 0.01, 0.01), sc:= 1.0) -> void:
 	d.modulate = Color(col, 0.85)
 	d.visible = true
 	var tw:= create_tween()
-	tw.tween_interval(14.0)
-	tw.tween_property(d, "modulate:a", 0.0, 4.0)
+	var fast := Settings.mobile and int(Settings.v.fps) == 120
+	tw.tween_interval(4.0 if fast else 14.0)
+	tw.tween_property(d, "modulate:a", 0.0, 1.5 if fast else 4.0)
+	tw.tween_callback(d.hide)
 	d.set_meta("tw", tw)
 
 
@@ -543,12 +552,12 @@ func preload_orda_effects(pos: Vector3) -> void:
 	clear()
 	if _fxn > 0:
 		# Allocate the normal 40-entry decal pool before the first hit.
-		while _decals.size() < 40:
+		while _decals.size() < decal_capacity():
 			blood(pos)
 			if _decals.size() % 5 == 0:
 				await get_tree().process_frame
 				clear()
-			if _decals.size() < 40 and load_ >= lim("cap"): load_ = 0.0
+			if _decals.size() < decal_capacity() and load_ >= lim("cap"): load_ = 0.0
 	clear()
 	cam_shake = 0.0
 	dyn = 1.0
