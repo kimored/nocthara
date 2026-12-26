@@ -39,7 +39,7 @@ func _kat0(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 
 func _kat1(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	var m: float=p.potente()
-	p.gesto(1,d,.5,.21,.56,func():
+	p.gesto(5,d,.5,.21,.56,func():
 		p.fendente(d,2.2,130,.65,"kat1")
 		Projectile.fire(p,p.center()+d*.65,d,{"kind":"blade","spd":20.0,"life":.55,"mult":v.mult*m,"pierce":true,"r":1.1,"col":p.trail_col(),"src":"kat1"})
 		VFX.at(2,VFX.flare.bind(p.center()+d*.7,1.15,p.trail_col(),.15))
@@ -49,23 +49,24 @@ func _kat1(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 func _kat2(_v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	p.parry=.48
 	p.rig.stop_action()
-	p.start({"lab":6,"dir":d,"dur":.55,"hit":.26,"walk":.25,"can":.49,"ca":.49})
+	p.lab_serial+=1
+	p.start({"lab":6,"lab_serial":p.lab_serial,"dir":d,"dur":.55,"hit":.26,"walk":.25,"can":.49,"ca":.49})
 	VFX.at(2,VFX.flare.bind(p.center()+d*.42,.75,Color("eac2ff"),.18))
 	return true
 
 func _kat3(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	var m: float=p.potente()
-	p.gesto(7,d,.95,.20,.55,func():
-		for j in 4:
-			var dir:=d.rotated(Vector3.UP,j*TAU/4)
-			var delay:=j*.16
-			var fn:=func():
-				if p.dead or p.stile!="katana": return
-				p.fendente(dir,3.8,150,v.mult*m,"kat3",j==3)
-				Run.cur.call("spada_spettrale",p.center()+dir*.5,dir)
-				Projectile.fire(p,p.center()+dir*.5,dir,{"kind":"blade","spd":17,"life":.28,"mult":.55*m,"pierce":true,"r":.7,"col":p.trail_col(),"src":"kat3"})
-			p.procs.later(delay,fn)
-	)
+	var pulse:=func(j: int):
+		var aim:=d.rotated(Vector3.UP,j*TAU/4)
+		p.fendente(aim,3.8,150,v.mult*m,"kat3",j==3)
+		Run.cur.call("spada_spettrale",p.center()+aim*.5,aim)
+		Projectile.fire(p,p.center()+aim*.5,aim,{"kind":"blade","spd":17,"life":.28,"mult":.55*m,"pierce":true,"r":.7,"col":p.trail_col(),"src":"kat3"})
+	p.gesto(7,d,.94,.20,.28,func(): pulse.call(0))
+	p.act["pulse_gap"]=.16
+	p.act.ca=.74
+	p.act.can=.84
+	for j in range(1,4):
+		p.act.ev.append([.20+j*.16,pulse.bind(j)])
 	return true
 
 func _fal0(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
@@ -75,14 +76,15 @@ func _fal0(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	return true
 
 func _fal1(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
-	p.gesto(5,d,.70,.24,.35,func():
+	p.gesto(5,d,.72,.24,.25,func():
 		for e in p.area(p.global_position,4.5):
 			if not Run.cur.layout.muro(p.global_position,e.global_position) and not e.is_boss:
 				e.knock = (p.global_position-e.global_position).limit_length(1.0)*9.0
+		VFX.at(2,VFX.ring.bind(p.global_position,3.8,p.trail_col(),.27))
 		Run.cur.call("scarica",p.center(),p.center()+d*4.0,p.trail_col())
-		p.procs.later(.25,func():
-			if p.stile=="falce" and not p.dead: p.fendente(d,3.8,360,v.mult*1.6,"fal1",true))
 	)
+	p.act.ev.append([.49,func(): p.fendente(d,3.8,360,v.mult*1.6,"fal1",true)])
+	p.act.ca=.57
 	return true
 
 func _fal2(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
@@ -91,6 +93,7 @@ func _fal2(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		var b: Vector3=Run.cur.ray_floor(a,d,6.0)
 		p.inv=.30
 		Run.cur.call("scarica",a+Vector3.UP,b+Vector3.UP,p.trail_col())
+		VFX.at(2,VFX.scar.bind((a+b)*.5,atan2(d.x,d.z),a.distance_to(b),p.trail_col(),.25,.25))
 		for e in Run.cur.near_enemies(a.lerp(b,.5),4.6):
 			if not e.dead and Geometry3D.get_closest_point_to_segment(e.global_position,a,b).distance_to(e.global_position)<1.25+e.radius and not Run.cur.layout.muro(a,e.global_position):
 				p.deal(e,v.mult,{"src":"fal2","type":"shadow","kb":2.0})
@@ -100,11 +103,14 @@ func _fal2(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	return true
 
 func _fal3(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
-	p.gesto(7,d,1.05,.20,.7,func():
-		for j in 4:
-			var dir:=d.rotated(Vector3.UP,j*TAU/4.0)
-			p.procs.later(j*.19,func():
-				if p.stile=="falce" and not p.dead:
-					p.fendente(dir,4.15,140,v.mult,"fal3",j==3))
-	)
+	var pulse:=func(j: int):
+		var aim:=d.rotated(Vector3.UP,j*TAU/4.0)
+		p.fendente(aim,4.15,140,v.mult,"fal3",j==3)
+		if j==3: VFX.at(2,VFX.ring.bind(p.global_position,4.15,p.trail_col(),.26))
+	p.gesto(7,d,1.08,.22,.28,func(): pulse.call(0))
+	p.act["pulse_gap"]=.19
+	p.act.ca=.86
+	p.act.can=.99
+	for j in range(1,4):
+		p.act.ev.append([.22+j*.19,pulse.bind(j)])
 	return true

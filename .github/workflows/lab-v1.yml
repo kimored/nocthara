@@ -1,4 +1,4 @@
-name: Armeria Android V2
+name: Armeria Android V3
 on:
   push:
     branches: [weapon-lab-prototype]
@@ -52,9 +52,9 @@ jobs:
           godot --headless --path lab-build --fixed-fps 60 --quit-after 6000 -- --mobile --lab-test 2>&1 | tee lab-test.log
           grep -q 'LAB FINE 0' lab-test.log
           if grep -q 'SCRIPT ERROR' lab-test.log; then exit 1; fi
-          godot --headless --path lab-build --export-debug Android "$PWD/dist/Nocthara-Armeria-02.apk"
-          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose dist/Nocthara-Armeria-02.apk
+          godot --headless --path lab-build --export-debug Android "$PWD/dist/Nocthara-Armeria-03.apk"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose dist/Nocthara-Armeria-03.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Nocthara-Armeria-02
-          path: dist/Nocthara-Armeria-02.apk
+          name: Nocthara-Armeria-03
+          path: dist/Nocthara-Armeria-03.apk

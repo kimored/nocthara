@@ -199,22 +199,30 @@ func checkpoint() -> void:
 	pass
 
 # Pool di fulmini a geometria condivisa; nessun nodo o luce creato mentre si combatte.
+func _bolt_segment(st: SurfaceTool,a: Vector3,b: Vector3,w: float) -> void:
+	for axis in [Vector3.RIGHT,Vector3.UP]:
+		var pts: Array=[a-axis*w,b-axis*w,b+axis*w,a-axis*w,b+axis*w,a+axis*w]
+		var uv: Array=[Vector2(a.z,0),Vector2(b.z,0),Vector2(b.z,1),Vector2(a.z,0),Vector2(b.z,1),Vector2(a.z,1)]
+		for k in 6:
+			st.set_uv(uv[k])
+			st.add_vertex(pts[k])
+
 func _crea_bolt() -> void:
-	var mesh:=ArrayMesh.new()
-	for layer in [0,1]:
-		var st:=SurfaceTool.new()
-		st.begin(Mesh.PRIMITIVE_TRIANGLES)
-		var m:=Armi.mat(Color("b12aff") if layer==0 else Color("f5e1ff"),4.0)
-		m.shading_mode=BaseMaterial3D.SHADING_MODE_UNSHADED
-		m.cull_mode=BaseMaterial3D.CULL_DISABLED
-		st.set_material(m)
-		var w:=.055 if layer==0 else .015
-		for j in 8:
-			var a:=Vector3(sin(j*2.7)*.13*sin(j*PI/8),cos(j*2.1)*.08*sin(j*PI/8),j/8.0)
-			var b:=Vector3(sin((j+1)*2.7)*.13*sin((j+1)*PI/8),cos((j+1)*2.1)*.08*sin((j+1)*PI/8),(j+1)/8.0)
-			for axis in [Vector3.RIGHT,Vector3.UP]:
-				for pt in [a-axis*w,b-axis*w,b+axis*w,a-axis*w,b+axis*w,a+axis*w]: st.add_vertex(pt)
-		st.generate_normals(); st.commit(mesh)
+	# Un solo materiale e una sola superficie per scarica: nucleo, alone e due ramificazioni.
+	var st:=SurfaceTool.new()
+	st.begin(Mesh.PRIMITIVE_TRIANGLES)
+	st.set_material(Mats.shader("lab_bolt"))
+	var points: Array[Vector3]=[]
+	for j in 9:
+		points.append(Vector3(sin(j*2.7)*.14*sin(j*PI/8),cos(j*2.1)*.09*sin(j*PI/8),j/8.0))
+	for j in 8: _bolt_segment(st,points[j],points[j+1],.063)
+	for j in [2,5]:
+		var a: Vector3=points[j]
+		var sign_: float=1.0 if j==2 else -1.0
+		var b:=a+Vector3(sign_*.16,.07,.07)
+		_bolt_segment(st,a,b,.035)
+		_bolt_segment(st,b,b+Vector3(sign_*.08,-.08,.12),.026)
+	var mesh:=st.commit()
 	for i in 12:
 		var m:=MeshInstance3D.new()
 		m.mesh=mesh
@@ -227,11 +235,12 @@ func scarica(a: Vector3,b: Vector3,_col: Color) -> void:
 	if m.has_meta("tw"): (m.get_meta("tw") as Tween).kill()
 	var d:=b-a
 	var up:=Vector3.RIGHT if absf(d.normalized().dot(Vector3.UP))>.95 else Vector3.UP
-	var xf:=Basis.looking_at(d.normalized(),up,true).scaled_local(Vector3(.85,.85,d.length()))
+	var xf:=Basis.looking_at(d.normalized(),up,true).rotated(d.normalized(),bolt_i*1.17).scaled_local(Vector3(.85,.85,d.length()))
 	m.global_transform=Transform3D(xf,a)
+	m.set_instance_shader_parameter("prog",0.0)
 	m.show()
 	var tw:=create_tween()
-	tw.tween_interval(.155)
+	tw.tween_method(func(t): m.set_instance_shader_parameter("prog",t),0.0,1.0,.18)
 	tw.tween_callback(m.hide)
 	m.set_meta("tw",tw)
 
@@ -241,6 +250,13 @@ func _test_lab() -> void:
 	for id in ["pugnali","katana","falce"]:
 		scegli(id)
 		await get_tree().process_frame
+		if id!="pugnali":
+			Hub.bot={"move":Vector2(0,.75)}
+			await get_tree().create_timer(.55).timeout
+			Hub.bot={"move":Vector2(.75,0)}
+			await get_tree().create_timer(.55).timeout
+			Hub.bot={}
+			await get_tree().create_timer(.20).timeout
 		var before: int=player.colpi_lab
 		for j in 4:
 			player.act={}
@@ -263,6 +279,10 @@ func _test_lab() -> void:
 				player.take(10.0,player.global_position+player.fwd()*1.5,{})
 			await get_tree().create_timer(.9).timeout
 		if id!="pugnali" and (player.colpi_lab<=before or accepted!=ids.size()): errs+=1
+		if id!="pugnali":
+			var pose=player.rig.get_meta("lab_pose")
+			if pose.grip_samples<=0 or not is_finite(pose.grip_error): errs+=1
+			print("LAB POSE ",id," n=",pose.grip_samples," scarto max ",snappedf(pose.grip_error,.001)," m")
 		print("LAB TEST ",id," skills ",accepted,"/",ids.size()," colpi ",player.colpi_lab-before)
 	print("LAB FINE ",errs)
 	get_tree().quit(errs)

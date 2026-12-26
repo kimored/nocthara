@@ -6,6 +6,7 @@ var stile := "pugnali"
 var focus := 0.0
 var parry := 0.0
 var colpi_lab := 0
+var lab_serial := 0
 
 func _ready() -> void:
 	super()
@@ -43,7 +44,7 @@ func refresh(heal:=false) -> void:
 	# Gli strumenti di prova non cambiano equipaggiamento durante il combattimento.
 
 func trail_col() -> Color:
-	return Color("c344ff") if stile=="falce" else (Color("d36aff") if stile=="katana" else super())
+	return Color("bc30ff") if stile=="falce" else (Color("b94aff") if stile=="katana" else super())
 
 func _neon_pugnali() -> void:
 	for w in rig.weapons.values():
@@ -65,36 +66,49 @@ func _attack(dir: Vector3) -> void:
 	var d:=flat_to(t.global_position).normalized() if t and flat_to(t.global_position).length()>.05 else aim
 	var fal:=stile=="falce"
 	var tempo: float=[.48,.44,.55,.69][i] if fal else [.38,.37,.45,.58][i]
-	var hit:=tempo*.48
+	var hit: float=tempo*([.50,.48,.56,.63][i] if fal else [.38,.40,.48,.57][i])
 	var r: float=([3.2,3.0,3.6,3.7] if fal else [2.4,2.4,2.75,3.0])[i]
-	var arc: float=([140,155,250,105] if fal else [115,125,170,90])[i]
+	var arc: float=([140,155,250,105] if fal else [105,115,130,86])[i]
 	var danno: float=([1.25,1.3,1.5,2.2] if fal else [1.05,1.15,1.3,1.9])[i]
-	gesto(i,d,tempo,hit,.48 if fal else .63,func():
+	var gap:=clampf(flat_to(t.global_position).length()-t.radius-(2.0 if fal else 1.5),0.0,.62 if fal else 1.05) if t else (.18 if fal else .36)
+	var on_hit:=func():
 		var n:=fendente(d,r,arc,danno,"atk",i==3)
 		if n>0 and i==3:
 			focus=minf(100,focus+25)
 			frenzy("precision",5)
-	)
+	gesto(i,d,tempo,hit,.36 if fal else .62,on_hit,gap)
+	procs.fire("attack",{"src":"atk","e":t,"pos":global_position,"dir":d})
 
-func gesto(id: int,d: Vector3,dur: float,hit: float,walk: float,fn: Callable) -> void:
+func gesto(id: int,d: Vector3,dur: float,hit: float,walk: float,fn: Callable,affondo:=0.0) -> void:
 	rig.stop_action()
 	var speed:=1.0+minf(.30,tier*.055)
+	lab_serial+=1
 	var windup:=func():
 		for tr in trails:
-			if tr.side=="r": tr.go(.26 if stile=="katana" else .36, .12 if stile=="katana" else .0)
+			if tr.side=="r": tr.go(.21 if stile=="katana" else .29, .23 if stile=="katana" else .08)
 		Audio.play("swing",global_position)
-	start({"lab":id,"dir":d,"dur":dur,"hit":hit,"walk":walk,"spd":speed,"ca":hit+.05,"can":dur*.83,"ev":[[maxf(.025,hit-.10),windup],[hit,fn]]})
+	var o: Dictionary={"lab":id,"lab_serial":lab_serial,"dir":d,"dur":dur,"hit":hit,"walk":walk,"spd":speed,"ca":hit+.09,"can":dur*.80,"ev":[[maxf(.025,hit-.10),windup],[hit,fn]]}
+	if affondo>0.0:
+		var width:=minf(.13,hit*.78)
+		o.vel=func(tt: float) -> Vector3:
+			return d*(affondo/width) if tt>=hit-width and tt<hit else Vector3.ZERO
+	start(o)
 
 func fendente(d: Vector3,r: float,arc: float,mult: float,src: String,forte:=false) -> int:
 	colpi_lab+=1
 	var c:=trail_col()
-	var q:=global_position+Vector3.UP*.94
+	var g: int=act.get("lab",0)
+	var fal:=stile=="falce"
+	var tilt: float=([-.32,.38,.20,.0,.08,-.42,.0,.16] if fal else [-.10,.24,-.26,.0,.0,.16,.0,-.12])[clampi(g,0,7)]
+	var pitch: float=([.04,-.10,.12,.58,.12,-.12,.0,.04] if fal else [.02,.0,-.40,.64,.0,.12,.0,.03])[clampi(g,0,7)]
+	var q:=global_position+Vector3.UP*(.88 if fal else 1.0)
 	var yaw_:=atan2(d.x,d.z)
 	var old:=VFX.pri
 	VFX.pri=2
-	VFX.slash(q,yaw_,r,arc,-.12 if combo%2 else .16,false,c,.28 if forte else .19)
-	if forte:
-		VFX.slash(q+Vector3.UP*.15,yaw_+.08,r*1.04,arc,.16,true,c.lightened(.4),.27)
+	VFX.slash(q,yaw_,r,arc,tilt,g==1,c,.25 if fal else .19,pitch,2 if fal else 1)
+	if forte and not fal:
+		# Eco sottile del filo, non una seconda massa luminosa.
+		VFX.slash(q+Vector3.UP*.08,yaw_+.04,r*1.03,arc,tilt,false,c,.20,pitch,1)
 	VFX.pri=old
 	var hits:=area(global_position+d*.30,r,d,arc)
 	var count:=0
@@ -109,7 +123,7 @@ func fendente(d: Vector3,r: float,arc: float,mult: float,src: String,forte:=fals
 				Run.cur.call("scarica",q+d*.9,e.center(),c)
 	if stile=="falce":
 		Run.cur.call("scarica",rig.base("r"),rig.tip("r"),c)
-		Run.cur.call("scarica",q,q+d*r+Vector3.UP*.24,c)
+		if forte or count==0: Run.cur.call("scarica",q+d*.5,q+d*r+Vector3.UP*.24,c)
 	if count>0:
 		VFX.at(2,VFX.flare.bind(primo.center(),1.15 if forte else .60,c,.14))
 		VFX.at(2,VFX.burst.bind("magic",primo.center(),d,c,1.2 if forte else .63))
@@ -134,6 +148,6 @@ func take(n: float,from: Vector3,o: Dictionary={}) -> bool:
 			VFX.at(2,VFX.flare.bind(center(),1.55,Color("f1c7ff"),.20))
 			Audio.play("perfect",global_position)
 			inv=.35
-			gesto(1,d,.46,.12,.25,func(): fendente(d,3.0,150,2.7,"kat2",true))
+			gesto(1,d,.40,.14,.35,func(): fendente(d,3.0,150,2.7,"kat2",true))
 			return false
 	return super(n,from,o)

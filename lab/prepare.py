@@ -21,18 +21,20 @@ patch("scripts/gfx/rig.gd",'\tvar w: MeshInstance3D = weapons[side]\n\treturn sk
 patch("scripts/ui/ui.gd",'var p := "res://assets/ui/%s.png" % n','var p := "res://assets/ui/%s.svg" % n if n.begins_with("skills/kat") or n.begins_with("skills/fal") else "res://assets/ui/%s.png" % n')
 for file in ("project.godot","export_presets.cfg"):
     patch(file,"NOCTHARA V14","NOCTHARA Armeria")
-    patch(file,"1.4.1-orda.14","1.4.1-lab.2")
-patch("project.godot","NoctharaV014","NoctharaLab02")
-patch("export_presets.cfg","com.nocthara.v014","com.nocthara.lab02")
-patch("export_presets.cfg","Nocthara-Orda-v14.apk","Nocthara-Armeria-02.apk")
-patch("export_presets.cfg","version/code=19","version/code=2")
+    patch(file,"1.4.1-orda.14","1.4.1-lab.3")
+patch("project.godot","NoctharaV014","NoctharaLab03")
+patch("export_presets.cfg","com.nocthara.v014","com.nocthara.lab03")
+patch("export_presets.cfg","Nocthara-Orda-v14.apk","Nocthara-Armeria-03.apk")
+patch("export_presets.cfg","version/code=19","version/code=3")
 # Il neon ha alone geometrico e nucleo ad alta luminosita': non richiede bloom.
 # Le telegraph (shader tele) non vengono modificate.
 for name in ("slash","trail"):
     shutil.copyfile(dst/"shaders"/("lab_"+name+".gdshader"),dst/"shaders"/(name+".gdshader"))
 patch("shaders/glow.gdshader","ALBEDO = mix(col.rgb, vec3(1.0), clamp(a - 1.0, 0.0, .8)) * (mode < .5 ? 1.25 : 2.0) * fx_gain;","ALBEDO = (col.rgb * 2.6 + vec3(1.0,.72,1.0) * smoothstep(.70,1.35,a) * 2.4) * max(.42,fx_gain);")
 patch("shaders/flare.gdshader","ALBEDO = mix(col.rgb, vec3(1.0), clamp(a - .75, 0.0, .6)) * 1.7 * fx_gain;","ALBEDO = (col.rgb * 2.7 + vec3(1.0,.75,1.0) * smoothstep(.35,1.05,a)*2.8) * max(.42,fx_gain);")
-patch("scripts/gfx/vfx.gd","col.a = minf(col.a, 0.52 if pri == 2 else 0.35)","col.a = minf(col.a, 0.78 if pri == 2 else 0.49)")
+patch("scripts/gfx/vfx.gd","col.a = minf(col.a, 0.52 if pri == 2 else 0.35)","col.a = minf(col.a, 0.78 if pri == 2 else 0.42)")
+patch("scripts/gfx/vfx.gd","t:= 0.22, pitch:= 0.0) -> void:","t:= 0.22, pitch:= 0.0, lab_kind:= 0) -> void:")
+patch("scripts/gfx/vfx.gd",'m.set_instance_shader_parameter("col", col)\n\t_run(m, t)\n\nfunc _run','m.set_instance_shader_parameter("col", col)\n\tm.set_instance_shader_parameter("lab_kind", float(lab_kind))\n\t_run(m, t)\n\nfunc _run')
 for p in dst.glob("assets/**/*.png.import"):
     d=p.as_posix()
     n=(2048 if p.name.startswith(("assassin_","boss_")) else 1024) if "/chars/" in d else 1024 if "/env/" in d or "/tex/" in d else 512 if "/weapons/" in d else 0
