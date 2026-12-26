@@ -189,8 +189,9 @@ func aggiorna(dt: float) -> void:
 			var delta:=at-(axis*spacing if side=="l" else Vector3.ZERO)-shoulder
 			if delta.length()>reach: at-=delta-delta.limit_length(reach)
 	var pole:=Vector3(-.85,-.45,-.18)
-	var h_r:=_arm("r",at,axis,pole)
-	h_r=_arm("r",at-h_r*(palmi.r.at as Vector3),axis,pole)
+	var hint_r: Vector3=(at-sk.get_bone_global_pose(bones.uarm_r).origin).normalized()
+	var h_r:=_arm("r",at,axis,pole,hint_r)
+	h_r=_arm("r",at-h_r*(palmi.r.at as Vector3),axis,pole,hint_r)
 	var x:=Vector3(cos(v[0]),0,-sin(v[0])).normalized()
 	# Il filo resta orientato anche nel fendente verticale, senza flip di 180 gradi.
 	var roll: float=(.16 if fal else -.09)*sin(PI*u) if active else (.12 if fal else .0)
@@ -201,13 +202,15 @@ func aggiorna(dt: float) -> void:
 	w.position=palmi.r.at
 	var right:=sk.get_bone_global_pose(bones.hand_r)*w.position
 	var grip: Vector3=right-axis*spacing
-	var l:=_arm("l",grip,axis,Vector3(.85,-.36,-.15))
-	_arm("l",grip-l*(palmi.l.at as Vector3),axis,Vector3(.85,-.36,-.15))
+	var lp:=Vector3(.85,-.36,-.15)
+	var hint_l: Vector3=(grip-sk.get_bone_global_pose(bones.uarm_l).origin).normalized()
+	var l:=_arm("l",grip,axis,lp,hint_l)
+	_arm("l",grip-l*(palmi.l.at as Vector3),axis,lp,hint_l)
 	var actual: Vector3=sk.get_bone_global_pose(bones.hand_l)*(palmi.l.at as Vector3)
 	grip_error=maxf(grip_error,actual.distance_to(grip))
 	grip_samples+=1
 
-func _arm(side: String, target: Vector3, axis: Vector3, pole: Vector3) -> Basis:
+func _arm(side: String, target: Vector3, axis: Vector3, pole: Vector3,hint: Vector3=Vector3.ZERO) -> Basis:
 	var u: String="uarm_"+side
 	var f: String="farm_"+side
 	var h: String="hand_"+side
@@ -218,7 +221,7 @@ func _arm(side: String, target: Vector3, axis: Vector3, pole: Vector3) -> Basis:
 	var q:=AnimBuilder.ik2(pu,target,ru.origin.distance_to(rf.origin),rf.origin.distance_to(rh.origin),pole)
 	var a:=AnimBuilder.frame(q[0]-pu,pole)*AnimBuilder.frame(rf.origin-ru.origin,Vector3.BACK).inverse()*ru.basis
 	var b:=AnimBuilder.frame(q[1]-q[0],pole)*AnimBuilder.frame(rh.origin-rf.origin,Vector3.BACK).inverse()*rf.basis
-	var av: Vector3=(q[1]-q[0]).normalized()
+	var av: Vector3=hint if hint.length_squared()>.1 else (q[1]-q[0]).normalized()
 	if absf(av.dot(axis))>.96: av=Vector3.RIGHT if absf(axis.dot(Vector3.RIGHT))<.8 else Vector3.BACK
 	var c:=AnimBuilder.frame(axis,av)*(palmi[side].basis as Basis).inverse()*rh.basis
 	var pb:=sk.get_bone_global_pose(sk.get_bone_parent(bones[u])).basis
@@ -227,3 +230,4 @@ func _arm(side: String, target: Vector3, axis: Vector3, pole: Vector3) -> Basis:
 	sk.set_bone_pose_rotation(bones[h],(b.inverse()*c).orthonormalized().get_rotation_quaternion())
 	for d in dita[side]: sk.set_bone_pose_rotation(d[0],d[1])
 	return c
+
