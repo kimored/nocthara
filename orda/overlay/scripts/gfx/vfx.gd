@@ -55,6 +55,7 @@ func _ready() -> void:
 		var l:= OmniLight3D.new()
 		l.visible = false
 		l.shadow_enabled = false
+		if Settings.mobile: l.light_cull_mask = 6 # floor + characters; avoid relighting static props
 		add_child(l)
 		_lights.append(l)
 

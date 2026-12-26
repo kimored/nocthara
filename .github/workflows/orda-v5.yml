@@ -1,4 +1,4 @@
-name: Orda Android V8
+name: Orda Android V9
 on:
   push:
     branches: [orda-v5-cloud]
@@ -49,9 +49,9 @@ jobs:
           python3 orda/prepare.py
           mkdir -p dist
           godot --headless --path orda-build --import
-          godot --headless --path orda-build --export-debug Android "$PWD/dist/Nocthara-Orda-v8.apk"
-          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose dist/Nocthara-Orda-v8.apk
+          godot --headless --path orda-build --export-debug Android "$PWD/dist/Nocthara-Orda-v9.apk"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose dist/Nocthara-Orda-v9.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Nocthara-Orda-v8
-          path: dist/Nocthara-Orda-v8.apk
+          name: Nocthara-Orda-v9
+          path: dist/Nocthara-Orda-v9.apk

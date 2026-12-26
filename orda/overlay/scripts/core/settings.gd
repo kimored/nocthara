@@ -75,7 +75,7 @@ func apply() -> void:
 		if OS.has_feature("android"): request_android_refresh(int(v.fps))
 	var vp:= get_viewport()
 	Mats.outline(int(v.outline))
-	vp.scaling_3d_scale = minf(v.scale, 0.73) if mobile and int(v.fps) == 120 else v.scale
+	vp.scaling_3d_scale = minf(v.scale, 0.67) if mobile and int(v.fps) == 120 else v.scale
 	vp.mesh_lod_threshold = ([5.0, 4.0, 3.0, 2.0] if mobile else [3.0, 1.5, 1.0, 0.7])[int(v.quality)]
 	vp.scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR if mobile or v.scale >= 1.0 else Viewport.SCALING_3D_MODE_FSR
 	var fast := mobile and int(v.fps) == 120
@@ -103,8 +103,8 @@ func reset() -> void:
 
 # Android receives an explicit window-rate hint instead of only a Godot FPS cap.
 # The operating system may refuse this request (battery, temperature, per-app policy).
-func request_android_refresh(cap: int) -> void:
-	if cap == v6_requested_hz or not Engine.has_singleton("AndroidRuntime"): return
+func request_android_refresh(cap: int, force := false) -> void:
+	if (cap == v6_requested_hz and not force) or not Engine.has_singleton("AndroidRuntime"): return
 	v6_requested_hz = cap
 	var runtime = Engine.get_singleton("AndroidRuntime")
 	var activity = runtime.getActivity()
@@ -115,6 +115,8 @@ func request_android_refresh(cap: int) -> void:
 		var decor = window.getDecorView()
 		if decor != null and decor.has_java_method("setRequestedFrameRate"):
 			decor.setRequestedFrameRate(float(cap))
+		if decor != null and cap > 0:
+			_request_surface_rate(decor, float(cap))
 		# Public field, via Java reflection because JavaObject exposes methods.
 		var attrs = window.getAttributes()
 		if attrs != null and attrs.has_java_method("getClass"):
@@ -124,3 +126,19 @@ func request_android_refresh(cap: int) -> void:
 				field.setFloat(attrs, float(cap))
 				window.setAttributes(attrs)
 	activity.runOnUiThread(runtime.createRunnableFromGodotCallable(cb))
+
+# Android 11+: hint the actual Vulkan SurfaceView, not only the window.
+# Called on the Android UI thread; older Android versions retain window hints.
+func _request_surface_rate(view, cap: float, depth := 0) -> bool:
+	if view == null or depth > 12: return false
+	if view.has_java_method("getHolder"):
+		var holder = view.getHolder()
+		if holder != null:
+			var surface = holder.getSurface()
+			if surface != null and surface.has_java_method("setFrameRate") and surface.isValid():
+				surface.setFrameRate(cap, 0)
+				return true
+	if view.has_java_method("getChildCount") and view.has_java_method("getChildAt"):
+		for i in mini(int(view.getChildCount()), 32):
+			if _request_surface_rate(view.getChildAt(i), cap, depth + 1): return true
+	return false

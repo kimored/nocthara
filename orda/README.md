@@ -8,3 +8,6 @@ Fixed stages: 0 enemies (0–5s), 12 (5–15s), 24 (15–27s), 36 (27–40s). No
 
 ## V8 — diagnostic matrix
 Revert the V7 model, material and guard movement changes by basing the tree on V6. Four 10-second automatic combat conditions, 24 target mobs, first 2s per condition excluded: A 73%/60 physics ticks, B 55%/60, C 55%/30, D 73%/30. No campaign edits; no permanent reduction in resolution or physics. Real GPU and physics values sampled per condition, active mobs averaged, P99 and stalls measured. Package com.nocthara.v008. Fixed-step headless simulation is not an Android performance result. Cleanup warnings at exit remain.
+
+## V9 — manual performance benchmark
+Return to V6 manual 40s benchmark (0/12/24/36 target mobs), 60 physics ticks. Fixed mobile 120-cap render scale maximum 67%; no directional shadow pass on the 120-FPS profile. Skill light culling retains floor and characters, not static props. Skill particles, models, attacks and VFX budgets unchanged. Android SurfaceView frame-rate request plus window hint; record display Hz range and proportion of samples >=115 Hz. Actual device performance remains unverified. Separate package com.nocthara.v009. Headless simulation and signed repack checks passed; existing exit cleanup warning remains.
