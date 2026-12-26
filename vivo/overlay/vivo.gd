@@ -165,6 +165,7 @@ func _ospiti() -> Array:
 	return ["hound", "corrupted", "knight"].filter(func(k): return layout.rooms.any(func(r): return r.amb.has("gente") and r.amb.gente.has(k)))
 func warm() -> void:
 	super()
+	preload("res://scripts/vivo/sfera.gd").crea(_warm, player.global_position + Vector3(1, 1, -2), Color("65e6ed"), 0.8)
 	for arma in ["bow", "staff"]:
 		var w := Mats.weapon(arma)
 		_warm.add_child(w)

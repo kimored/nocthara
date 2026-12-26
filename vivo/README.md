@@ -56,3 +56,10 @@ Riusati da Orda: riserva di nemici (circa 45), preriscaldamento degli effetti, a
 Ultima misura (giocatore automatico, 18 semi, `--schiva=0.7`): spezzando 9 vittorie su 18, assorbendo 8 su 18.
 
 Prova V4 (contratto dati e compilazione, non gameplay): `godot --headless --path CARTELLA res://tools/contratto_v4.tscn -- --map --dev` con build `--prove`. Per provare il combattimento aggiungere `--disciplina=lame|arco|magia` al giocatore automatico già esistente.
+
+
+## V5 - Discipline distinte
+- Arco nella mano sinistra, destra che tende e rilascia; bastone nella destra, mano libera per il lancio. Correzione procedurale delle braccia sul rig esistente solo in Vivo.
+- Arciere: tiro perforante, trappola, pioggia di frecce e marchio del cecchino. Mago: sfera esplosiva, sfere orbitanti, meteora e globo gravitazionale. Il ninja conserva le quattro forme originali.
+- Icone specifiche per gli attacchi base e le otto forme a distanza; la forgia mantiene essenze e comportamenti. Sfere 3D con materiale emissivo condiviso, senza luci dinamiche aggiuntive.
+- `godot --headless --path CARTELLA res://tools/contratto_v5.tscn -- --map --dev` verifica 12 forme, 12 icone, 240 combinazioni e geometria delle prese. Non verifica la resa visiva, il bilanciamento o gli FPS su Android.

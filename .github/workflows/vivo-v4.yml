@@ -1,4 +1,4 @@
-name: Dungeon Vivente Android V4
+name: Dungeon Vivente Android V5
 on:
   push:
     branches: [living-dungeon-prototype]
@@ -48,13 +48,13 @@ jobs:
         run: |
           python3 vivo/prepare.py vivo-check --prove
           godot --headless --path vivo-check --import
-          godot --headless --path vivo-check res://tools/contratto_v4.tscn -- --map --dev
+          godot --headless --path vivo-check res://tools/contratto_v5.tscn -- --map --dev
           python3 vivo/prepare.py
           mkdir -p dist
           godot --headless --path vivo-build --import
-          godot --headless --path vivo-build --export-debug Android "$PWD/dist/Nocthara-Vivo-04.apk"
-          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose dist/Nocthara-Vivo-04.apk
+          godot --headless --path vivo-build --export-debug Android "$PWD/dist/Nocthara-Vivo-05.apk"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose dist/Nocthara-Vivo-05.apk
       - uses: actions/upload-artifact@v4
         with:
-          name: Nocthara-Vivo-04
-          path: dist/Nocthara-Vivo-04.apk
+          name: Nocthara-Vivo-05
+          path: dist/Nocthara-Vivo-05.apk

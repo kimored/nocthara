@@ -47,7 +47,7 @@ func nome(i: int) -> String:
 		return "%s %s" % [forma(t.f).n, ESSENZE[t.e].di]
 	return forma(t.f).n + (" " + ESSENZE[t.e].di if t.e != "" else "") + (" + " + COMP[t.c].n if t.c != "" else "")
 func colore(i: int) -> Color:
-	return Color(ESSENZE[T[i].e].c if T[i].e != "" else FORME[T[i].f].c)
+	return Color(ESSENZE[T[i].e].c if T[i].e != "" else forma(T[i].f).c)
 func frase(i: int) -> String:
 	var t: Dictionary = T[i]
 	var s: String = forma(t.f).d
@@ -79,7 +79,7 @@ func aggiorna() -> void:
 	var L := ["", "", ""]
 	for i in T.size():
 		L[i] = "tec%d" % i
-		DB.skills["tec%d" % i].aim = FORME[T[i].f].aim
+		DB.skills["tec%d" % i].aim = forma(T[i].f).aim
 	Profile.d.load = L
 	Profile.d.ult = ""
 	if is_instance_valid(Game.hud) and Game.hud.touch:
@@ -88,13 +88,15 @@ func aggiorna() -> void:
 		for g in [Game.hud.icons, Game.hud.touch.btn.values()]:
 			for ic in g:
 				if ic.id.begins_with("tec"):
-					ic.ic.texture = UI.tex(FORME[T[int(ic.id.substr(3))].f].i)
+					ic.ic.texture = UI.tex(forma(T[int(ic.id.substr(3))].f).i)
+				elif ic.id == "attack" and run.disciplina != "lame":
+					ic.ic.texture = UI.tex(Discipline.STILI[run.disciplina].i)
 func potenza(i: int) -> float:
 	return float(T[i].k) * (1.35 if completa(i) else 1.0)
 func raggio(i: int) -> float:
-	return float(FORME[T[i].f].rad) * (1.15 if completa(i) else 1.0)
+	return float(forma(T[i].f).rad) * (1.15 if completa(i) else 1.0)
 func attesa(i: int) -> float:
-	return float(FORME[T[i].f].cd) * float(T[i].cd) * run.ricarica()
+	return float(forma(T[i].f).cd) * float(T[i].cd) * run.ricarica()
 
 # ---------------------------------------------------------------- effetti
 func via(i: int) -> Dictionary:

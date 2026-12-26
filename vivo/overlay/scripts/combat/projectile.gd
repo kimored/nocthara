@@ -1,5 +1,6 @@
 class_name Projectile extends Node3D
 ## Proiettili in pool con collisione sferica manuale (niente Area3D). team: Player lancia sui nemici e viceversa.
+const Sfera := preload("res://scripts/vivo/sfera.gd")
 static var pool: Array[Projectile] = []
 var o: Dictionary
 var src: Node
@@ -11,6 +12,7 @@ var lt: OmniLight3D
 var on := false
 var foe := false
 var trail_t := 0.0
+var _esplosa := false
 
 static func fire(source: Node, pos: Vector3, d: Vector3, opt: Dictionary) -> Projectile:
 	var p: Projectile = null
@@ -53,6 +55,7 @@ func _go(source: Node, pos: Vector3, d: Vector3, opt: Dictionary) -> void:
 	mesh.basis = Basis()
 	mesh.scale = Vector3.ONE
 	trail_t = 0.0
+	_esplosa = false
 	match o.kind:
 		"blade":
 			mesh.mesh = VFX.arc_mesh(.62, .42, 150)
@@ -65,6 +68,13 @@ func _go(source: Node, pos: Vector3, d: Vector3, opt: Dictionary) -> void:
 			mesh.material_override = Mats.weapon_mat("arrow")
 			lt.visible = false
 			mesh.position = Vector3.ZERO
+		"orb_vivo":
+			mesh.mesh = Sfera.mesh()
+			mesh.material_override = Mats.shader("vivo_orb")
+			mesh.set_instance_shader_parameter("col", col)
+			mesh.position = Vector3.ZERO
+			mesh.scale = Vector3.ONE * o.get("size", 0.8)
+			lt.visible = false
 		_:
 			if not _orb:
 				_orb = SphereMesh.new()
@@ -95,6 +105,8 @@ func _physics_process(dt: float) -> void:
 		dir = dir.slerp(w.normalized(), clampf(o.home * dt, 0, 1)).normalized()
 		rotation.y = atan2(dir.x, dir.z)
 	global_position += dir * o.spd * dt
+	if o.kind == "orb_vivo":
+		global_position.y = move_toward(global_position.y, 1.05, 7.0 * dt)
 	trail_t -= dt
 	if trail_t <= 0 and o.kind not in ["arrow", "blade"]:
 		trail_t = .07
@@ -114,14 +126,19 @@ func _physics_process(dt: float) -> void:
 			p.take(o.dmg, global_position - dir, o)
 			_boom()
 	else:
-		for e in Run.cur.near_enemies(global_position, 1.0):
+		for e in Run.cur.near_enemies(global_position, maxf(1.0, float(o.get("r", 0.4)) + 0.5)):
 			if e.dead or e.untargetable or e in hit:
 				continue
 			var d: Vector3 = e.global_position - global_position
 			d.y = 0
 			if d.length() < o.get("r", .4) + e.radius:
+				if o.has("marchio"):
+					e.add_status("mark", float(o.marchio))
+				if o.has("esplodi"):
+					_boom()
+					return
 				hit.append(e)
-				(src as Player).deal(e, o.mult, {"src": o.get("src", "proj"), "type": o.get("type", "shadow"), "kb": 1.5, "d": o.get("d", 0), "via": o.get("via", [])})
+				(src as Player).deal(e, o.mult, {"src": o.get("src", "proj"), "type": o.get("type", "shadow"), "kb": o.get("kb", 1.5), "d": o.get("d", 0), "via": o.get("via", [])})
 				VFX.burst("magic", e.center(), dir, o.get("col"), .6)
 				if not o.get("pierce", false):
 					off()
@@ -130,6 +147,19 @@ func _physics_process(dt: float) -> void:
 			b.smash()
 
 func _boom() -> void:
+	if not foe and o.has("esplodi") and not _esplosa and is_instance_valid(src):
+		_esplosa = true
+		var q := Vector3(global_position.x, 0, global_position.z)
+		var r: float = o.esplodi
+		var c: Color = o.get("col", Color("65e6ed"))
+		VFX.ring(q, r, c, 0.38)
+		VFX.burst("magic", q + Vector3.UP * 0.8, Vector3.UP, c, 1.2)
+		VFX.flare(q + Vector3.UP, r * 0.65, c, 0.25)
+		for e in Run.cur.near_enemies(q, r + 0.5):
+			if not e.dead and not e.untargetable and e.flat_to(q).length() < r + e.radius and not Run.cur.layout.muro(q, e.global_position):
+				(src as Player).deal(e, o.mult, {"src": o.get("src", "proj"), "type": "shadow", "kb": 2.5, "d": o.get("d", 0), "via": o.get("via", [])})
+		for b in Run.cur.breakables(q, r):
+			b.smash()
 	VFX.burst({"fire": "fire", "arrow": "dust", "web": "dust"}.get(o.kind, "magic"), global_position, -dir, null if o.kind != "blade" else o.get("col"), .6)
 	if foe and o.has("blast"):
 		Run.cur.hazard_blast(global_position, o.blast, o.dmg, o)

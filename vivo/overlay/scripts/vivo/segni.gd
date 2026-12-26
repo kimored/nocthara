@@ -225,7 +225,7 @@ func _tecniche() -> void:
 			var m := o + Vector2(x, 54)
 			draw_circle(m, 18, FONDO)
 			if t[q] != "":
-				icona(P[t[q]].i, m, 31)
+				icona(F.forma(t[q]).i if q == "f" else P[t[q]].i, m, 31)
 				draw_arc(m, 18, 0, TAU, 28, Color(P[t[q]].c), 2, true)
 			else:
 				draw_arc(m, 18, 0, TAU, 28, Color(0.45, 0.4, 0.55), 2, true)

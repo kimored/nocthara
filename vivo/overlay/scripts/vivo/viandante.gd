@@ -1,4 +1,5 @@
 extends Player
+const Presa := preload("res://scripts/vivo/presa.gd")
 const Discipline := preload("res://scripts/vivo/disciplina.gd")
 var disciplina := "lame"
 var tiri := 0
@@ -24,6 +25,7 @@ func _arma() -> void:
 	else:
 		rig.equip("l", "")
 		rig.equip("r", "staff")
+	rig.set_meta("vivo_presa", Presa.new(rig, self, disciplina))
 	for tr in trails:
 		tr.on = 0.0
 		tr.pts.clear()
@@ -33,13 +35,13 @@ func _attack(dir: Vector3) -> void:
 	if disciplina == "lame":
 		super(dir)
 		return
-	var t := acquire(aim, 12.0 if disciplina == "arco" else 8.0)
+	var t := acquire(aim, 14.0 if disciplina == "arco" else 10.0)
 	var d := flat_to(t.global_position).normalized() if t and flat_to(t.global_position).length() > 0.05 else aim
 	if disciplina == "arco":
 		var perfora := (tiri + 1) % 3 == 0
-		start({"a": "knives", "dir": d, "walk": 0.7, "spd": 1.15, "dur": 0.48, "ca": 0.36, "can": 0.46, "ev": [[0.24, func():
+		start({"a": "knives", "presa": "tiro", "dir": d, "walk": 0.7, "spd": 1.15, "dur": 0.48, "ca": 0.36, "can": 0.46, "ev": [[0.24, func():
 			tiri += 1
-			var q := center() + d * 0.5
+			var q := bocca_arma(d)
 			var c := Color("ffd36a") if perfora else Color("ddd0a0")
 			Audio.play("bow", global_position)
 			Projectile.fire(self, q, d, {"kind": "arrow", "spd": 28.0, "life": 0.43, "mult": 1.55 if perfora else 1.1, "r": 0.45, "pierce": perfora, "col": c, "src": "atk", "type": "phys", "via": ["vial_%d" % tiri] if tiri % 4 == 0 else []})
@@ -48,18 +50,21 @@ func _attack(dir: Vector3) -> void:
 				VFX.flare(q, 0.75, c, 0.15)
 		]]})
 	else:
-		var q := global_position + d * minf(flat_to(t.global_position).length() if t else 5.0, 8.0)
-		q = Run.cur.ray_floor(global_position, d, global_position.distance_to(q))
 		var c := Color("65e6ed")
-		start({"a": "smoke", "dir": d, "walk": 0.45, "spd": 1.0, "dur": 0.78, "ca": 0.66, "can": 0.78, "ev": [[0.12, func():
-			VFX.ring(q, 2.2, c, 0.47)
-			VFX.beam(center(), q + Vector3.UP * 0.4, 0.12, c, 0.15)
+		start({"a": "smoke", "presa": "lancio", "dir": d, "walk": 0.65, "spd": 1.0, "dur": 0.65, "ca": 0.5, "can": 0.65, "ev": [[0.10, func():
+			VFX.flare(bocca_arma(d), 0.65, c, 0.2)
 			Audio.play("cast", global_position)
-		], [0.55, func():
+		], [0.30, func():
 			tiri += 1
-			VFX.ring(q, 2.2, c, 0.25)
-			VFX.burst("magic", q + Vector3.UP * 0.5, Vector3.UP, c, 1.0)
-			for e in area(q, 2.2):
-				if not Run.cur.layout.muro(q, e.global_position):
-					deal(e, 1.4, {"src": "atk", "type": "shadow", "kb": 1.0, "via": ["vial_%d" % tiri] if tiri % 4 == 0 else []})
+			Projectile.fire(self, bocca_arma(d), d, {"kind": "orb_vivo", "spd": 16.0, "life": 0.65, "mult": 1.3, "r": 0.43, "size": 0.72, "esplodi": 1.55, "col": c, "src": "atk", "via": ["vial_%d" % tiri] if tiri % 4 == 0 else []})
 		]]})
+
+func bocca_arma(d: Vector3) -> Vector3:
+	var lato := "l" if disciplina == "arco" else "r"
+	if is_instance_valid(rig) and rig.weapons.has(lato):
+		var w: MeshInstance3D = rig.weapons[lato]
+		if disciplina == "magia":
+			# Sfera in cima allo scettro; non dal pavimento.
+			return w.global_transform * Vector3(0, 0.94, 0) + d * 0.15
+		return w.global_position + d * 0.36
+	return center() + d * 0.5

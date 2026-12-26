@@ -13,6 +13,15 @@ for src in ("game", "orda/overlay", "vivo/overlay"):
 
 # Piccole sostituzioni sul livello Orda: se il testo cambia lo script si ferma invece di produrre un gioco sbagliato.
 PATCH = {
+    "scripts/gfx/rig.gd": [
+        ('\ttree.advance(dt)\n', '\ttree.advance(dt)\n\tif has_meta("vivo_presa"):\n\t\tget_meta("vivo_presa").aggiorna(dt)\n'),
+    ],
+    "scripts/ui/ui.gd": [
+        ('var p := "res://assets/ui/%s.png" % n', 'var p := "res://assets/ui/%s.svg" % n if n.begins_with("vivo/") else "res://assets/ui/%s.png" % n'),
+    ],
+    "scripts/ui/skill_icon.gd": [
+        ('func _process(dt: float) -> void:', '\tif not is_instance_valid(Run.cur):\n\t\treturn\n\tvar f = Run.cur.get("forgia")\n\tif f != null and i.begins_with("tec") and i.substr(3).is_valid_int():\n\t\tvar idx := int(i.substr(3))\n\t\tif idx >= 0 and idx < f.T.size():\n\t\t\tic.texture = UI.tex(f.forma(f.T[idx].f).i)\n\tif i == "attack":\n\t\tvar st = Run.cur.get("disciplina")\n\t\tvar discipline = preload("res://scripts/vivo/disciplina.gd")\n\t\tif st != null and st != "lame" and discipline.STILI.has(st):\n\t\t\tic.texture = UI.tex(discipline.STILI[st].i)\nfunc _process(dt: float) -> void:'),
+    ],
     "scripts/core/game.gd": [
         ('run = load("res://orda.gd").new()', 'run = load("res://vivo.gd").new()'),
         ('"NOCTHARA   /   ORDA"', '"NOCTHARA   /   DUNGEON VIVENTE"'),
@@ -39,13 +48,13 @@ func orda_start() -> void:'''),
     ],
     "project.godot": [
         ('config/name="NOCTHARA V14"', 'config/name="NOCTHARA Vivo"'),
-        ('config/version="1.4.1-orda.14"', 'config/version="1.4.1-vivo.4"'),
+        ('config/version="1.4.1-orda.14"', 'config/version="1.4.1-vivo.5"'),
         ('"NoctharaV014"', '"NoctharaVivo01"'),
     ],
     "export_presets.cfg": [
-        ("Nocthara-Orda-v14.apk", "Nocthara-Vivo-04.apk"),
-        ("version/code=19", "version/code=4"),
-        ('version/name="1.4.1-orda.14"', 'version/name="1.4.1-vivo.4"'),
+        ("Nocthara-Orda-v14.apk", "Nocthara-Vivo-05.apk"),
+        ("version/code=19", "version/code=5"),
+        ('version/name="1.4.1-orda.14"', 'version/name="1.4.1-vivo.5"'),
         ('"com.nocthara.v014"', '"com.nocthara.vivo01"'),
         ('package/name="NOCTHARA V14"', 'package/name="NOCTHARA Vivo"'),
     ],
