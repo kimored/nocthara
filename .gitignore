@@ -8,3 +8,4 @@ __pycache__/
 shots/
 tmp_mobile/
 backup_*/
+/vivo-build/
