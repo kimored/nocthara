@@ -3,7 +3,7 @@ extends RefCounted
 const STILI := {
 	"lame": {"n": "Lame dell'Ordine", "i": "skills/bladedance", "c": "b48cff", "r": "Due pugnali. Combo rapida da vicino, scatti e colpi alle spalle."},
 	"arco": {"n": "Arco del Silenzio", "i": "vivo/arco_base", "c": "ffd36a", "r": "Arma a distanza: mira, scegli le linee di tiro e tendi trappole. Ogni terzo tiro trapassa i nemici."},
-	"magia": {"n": "Rito dell'Ombra", "i": "vivo/magia_base", "c": "65e6ed", "r": "Lancia sfere magiche reali, evoca meteore e controlla i gruppi da lontano."}}
+	"magia": {"n": "Rito dell'Ombra", "i": "vivo/magia_base", "c": "65e6ed", "r": "Cadenza di due sfere rapide e una sfera potente ad area. Evoca meteore e controlla gruppi da lontano."}}
 const FORME := {
 	"arco": {
 		"scatto": {"n": "Freccia del Condannato", "d": "Carica una singola freccia molto potente che perfora tutti i nemici lungo la linea.", "i": "vivo/arco_perfora", "c": "ffd36a", "aim": "dir", "rng": 17.0, "rad": 0.62, "cd": 4.0, "k": 3.5},

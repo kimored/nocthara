@@ -39,24 +39,31 @@ func _attack(dir: Vector3) -> void:
 	var d := flat_to(t.global_position).normalized() if t and flat_to(t.global_position).length() > 0.05 else aim
 	if disciplina == "arco":
 		var perfora := (tiri + 1) % 3 == 0
-		start({"a": "knives", "presa": "tiro", "dir": d, "walk": 0.7, "spd": 1.15, "dur": 0.48, "ca": 0.36, "can": 0.46, "ev": [[0.24, func():
+		rig.stop_action()
+		start({"presa": "tiro", "dir": d, "walk": 0.7, "spd": 1.15, "dur": 0.48, "rilascio": 0.24, "ca": 0.36, "can": 0.46, "ev": [[0.24, func():
 			tiri += 1
 			var q := bocca_arma(d)
 			var c := Color("ffd36a") if perfora else Color("ddd0a0")
 			Audio.play("bow", global_position)
-			Projectile.fire(self, q, d, {"kind": "arrow", "spd": 28.0, "life": 0.43, "mult": 1.55 if perfora else 1.1, "r": 0.45, "pierce": perfora, "col": c, "src": "atk", "type": "phys", "via": ["vial_%d" % tiri] if tiri % 4 == 0 else []})
+			Projectile.fire(self, q, d, {"kind": "arrow", "spd": 28.0, "life": 0.43, "mult": 1.55 if perfora else 1.1, "r": 0.45, "pierce": perfora, "vivo_fx": true, "forte": perfora, "col": c, "src": "atk", "type": "phys", "via": ["vial_%d" % tiri] if tiri % 4 == 0 else []})
 			if perfora:
 				VFX.scar(global_position + d * 4.0, atan2(d.x, d.z), 8.0, c, 0.28, 0.22)
 				VFX.flare(q, 0.75, c, 0.15)
 		]]})
 	else:
-		var c := Color("65e6ed")
-		start({"a": "smoke", "presa": "lancio", "dir": d, "walk": 0.65, "spd": 1.0, "dur": 0.65, "ca": 0.5, "can": 0.65, "ev": [[0.10, func():
-			VFX.flare(bocca_arma(d), 0.65, c, 0.2)
+		var potente := (tiri + 1) % 3 == 0
+		var c := Color("a99dff") if potente else Color("65e6ed")
+		var rilascio := 0.36 if potente else 0.20
+		var durata := 0.68 if potente else 0.43
+		rig.stop_action()
+		start({"presa": "lancio_forte" if potente else "lancio", "dir": d, "walk": 0.40 if potente else 0.8, "spd": 1.0, "dur": durata, "rilascio": rilascio, "ca": durata - 0.07, "can": durata - 0.03, "ev": [[0.05, func():
+			VFX.at(2, VFX.flare.bind(bocca_arma(d), 1.1 if potente else 0.68, c, rilascio))
 			Audio.play("cast", global_position)
-		], [0.30, func():
+		], [rilascio, func():
 			tiri += 1
-			Projectile.fire(self, bocca_arma(d), d, {"kind": "orb_vivo", "spd": 16.0, "life": 0.65, "mult": 1.3, "r": 0.43, "size": 0.72, "esplodi": 1.55, "col": c, "src": "atk", "via": ["vial_%d" % tiri] if tiri % 4 == 0 else []})
+			var q := bocca_arma(d)
+			VFX.at(2, VFX.flare.bind(q, 1.5 if potente else 0.85, c, 0.14))
+			Projectile.fire(self, q, d, {"kind": "orb_vivo", "spd": 19.0 if potente else 23.0, "life": 0.53, "mult": 1.65 if potente else 0.85, "r": 0.65 if potente else 0.38, "size": 1.05 if potente else 0.60, "esplodi": 2.25 if potente else 0.90, "forte": potente, "col": c, "src": "atk", "via": ["vial_%d" % tiri] if tiri % 4 == 0 else []})
 		]]})
 
 func bocca_arma(d: Vector3) -> Vector3:

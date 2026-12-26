@@ -9,6 +9,8 @@ var life := 1.0
 var hit := []
 var mesh: MeshInstance3D
 var lt: OmniLight3D
+var coda: MeshInstance3D
+var primo := false
 var on := false
 var foe := false
 var trail_t := 0.0
@@ -32,6 +34,11 @@ func _init() -> void:
 	mesh = MeshInstance3D.new()
 	mesh.cast_shadow = 0
 	add_child(mesh)
+	coda = MeshInstance3D.new()
+	coda.mesh = Sfera.mesh()
+	coda.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	coda.hide()
+	add_child(coda)
 	lt = OmniLight3D.new()
 	lt.omni_range = 3.5
 	lt.light_energy = 1.6
@@ -48,6 +55,9 @@ func _go(source: Node, pos: Vector3, d: Vector3, opt: Dictionary) -> void:
 	foe = not source is Player
 	global_position = pos
 	rotation = Vector3(0, atan2(d.x, d.z), 0)
+	if opt.get("solo_visivo", false):
+		var up := Vector3.RIGHT if absf(d.dot(Vector3.UP)) > 0.95 else Vector3.UP
+		basis = Basis.looking_at(d, up, true)
 	scale = Vector3.ONE
 	var col: Color = o.get("col", Color(.5, .22, 1))
 	lt.light_color = col
@@ -56,6 +66,16 @@ func _go(source: Node, pos: Vector3, d: Vector3, opt: Dictionary) -> void:
 	mesh.scale = Vector3.ONE
 	trail_t = 0.0
 	_esplosa = false
+	primo = true
+	coda.visible = not foe and (o.kind == "orb_vivo" or o.get("vivo_fx", false))
+	if coda.visible:
+		var grosso: bool = o.get("forte", false)
+		coda.material_override = Mats.shader("vivo_orb")
+		coda.set_instance_shader_parameter("col", col.lightened(0.35))
+		var larghezza := float(o.get("size", 0.8)) * 0.5 if o.kind == "orb_vivo" else (0.17 if grosso else 0.07)
+		var lunghezza := 1.8 if grosso else 0.95
+		coda.scale = Vector3(larghezza, larghezza, lunghezza)
+		coda.position = Vector3(0, 0, -lunghezza * 0.45)
 	match o.kind:
 		"blade":
 			mesh.mesh = VFX.arc_mesh(.62, .42, 150)
@@ -105,6 +125,9 @@ func _physics_process(dt: float) -> void:
 		dir = dir.slerp(w.normalized(), clampf(o.home * dt, 0, 1)).normalized()
 		rotation.y = atan2(dir.x, dir.z)
 	global_position += dir * o.spd * dt
+	if o.get("solo_visivo", false):
+		if life <= 0.0: off()
+		return
 	if o.kind == "orb_vivo":
 		global_position.y = move_toward(global_position.y, 1.05, 7.0 * dt)
 	trail_t -= dt
@@ -139,7 +162,15 @@ func _physics_process(dt: float) -> void:
 					return
 				hit.append(e)
 				(src as Player).deal(e, o.mult, {"src": o.get("src", "proj"), "type": o.get("type", "shadow"), "kb": o.get("kb", 1.5), "d": o.get("d", 0), "via": o.get("via", [])})
-				VFX.burst("magic", e.center(), dir, o.get("col"), .6)
+				if o.get("vivo_fx", false):
+					var c: Color = o.get("col", Color("ffd36a"))
+					VFX.at(2, VFX.flare.bind(e.center(), 0.95 if o.get("forte", false) else 0.5, c, 0.13))
+					if primo and o.get("forte", false):
+						VFX.shake(0.14)
+						VFX.at(2, VFX.burst.bind("magic", e.center(), dir, c, 1.1))
+					primo = false
+				else:
+					VFX.burst("magic", e.center(), dir, o.get("col"), .6)
 				if not o.get("pierce", false):
 					off()
 					return
@@ -155,6 +186,10 @@ func _boom() -> void:
 		VFX.ring(q, r, c, 0.38)
 		VFX.burst("magic", q + Vector3.UP * 0.8, Vector3.UP, c, 1.2)
 		VFX.flare(q + Vector3.UP, r * 0.65, c, 0.25)
+		if o.get("forte", false):
+			VFX.at(2, VFX.glow.bind(3, q + Vector3.UP, Vector3.ONE * r * 0.75, c, 0.28))
+			VFX.at(2, VFX.burst.bind("magic", q + Vector3.UP, Vector3.UP, c, 1.6))
+			VFX.shake(0.21)
 		for e in Run.cur.near_enemies(q, r + 0.5):
 			if not e.dead and not e.untargetable and e.flat_to(q).length() < r + e.radius and not Run.cur.layout.muro(q, e.global_position):
 				(src as Player).deal(e, o.mult, {"src": o.get("src", "proj"), "type": "shadow", "kb": 2.5, "d": o.get("d", 0), "via": o.get("via", [])})

@@ -63,3 +63,9 @@ Prova V4 (contratto dati e compilazione, non gameplay): `godot --headless --path
 - Arciere: tiro perforante, trappola, pioggia di frecce e marchio del cecchino. Mago: sfera esplosiva, sfere orbitanti, meteora e globo gravitazionale. Il ninja conserva le quattro forme originali.
 - Icone specifiche per gli attacchi base e le otto forme a distanza; la forgia mantiene essenze e comportamenti. Sfere 3D con materiale emissivo condiviso, senza luci dinamiche aggiuntive.
 - `godot --headless --path CARTELLA res://tools/contratto_v5.tscn -- --map --dev` verifica 12 forme, 12 icone, 240 combinazioni e geometria delle prese. Non verifica la resa visiva, il bilanciamento o gli FPS su Android.
+
+## V6 — Cadenza e animazioni
+- Arco e magia non avviano più le clip di lancio pugnali/bomba: busto, braccia, carica, rilascio e recupero procedurali; locomozione esistente.
+- Mago: due sfere rapide e una terza più grande e potente. Scie volumetriche condivise, impatti differenziati, meteora con cometa, frammenti che convergono sul fulcro.
+- Arciere: frecce con scia, impatti più netti, pioggia con frecce tridimensionali realmente in caduta (danno a tempo, non per singola freccia). Nessun nuovo tasto o cambiamento del ninja.
+- La prova headless valida dati e geometria, non la resa visiva né la fluidità su telefono.

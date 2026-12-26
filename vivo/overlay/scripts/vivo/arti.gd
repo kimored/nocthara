@@ -141,14 +141,19 @@ func _distanza(i: int, v: Dictionary, d: Vector3, pos: Vector3) -> bool:
 	if delta.length() > 0.05:
 		q = run.ray_floor(p.global_position, delta.normalized(), delta.length())
 	if t.f == "pugnali" and stile == "magia": q = p.global_position
-	var gesto: String = ( {"scatto":"mira", "pugnali":"trappola", "esplosione":"pioggia", "danza":"mira"} if stile == "arco" else {"scatto":"lancio", "pugnali":"orbite", "esplosione":"meteora", "danza":"fulcro"})[t.f]
-	var attesa := 0.40 if stile == "arco" else 0.28
+	var gesto: String = ( {"scatto":"mira", "pugnali":"trappola", "esplosione":"pioggia", "danza":"mira"} if stile == "arco" else {"scatto":"sfera", "pugnali":"orbite", "esplosione":"meteora", "danza":"fulcro"})[t.f]
+	var attesa := 0.40 if stile == "arco" else (0.44 if t.f == "esplosione" else 0.32)
 	var r: int = run.room
 	var f: String = t.f
 	var bis: bool = t.c == "duplica"
 	var resta: bool = t.c == "persiste"
-	p.start({"a": "knives" if stile == "arco" else "smoke", "presa": gesto, "dir": d, "walk": 0.35 if stile == "arco" else 0.6, "spd": 1.0, "dur": 0.7, "can": 0.65, "ev": [[0.08, func():
-		VFX.flare(p.bocca_arma(d), 0.65, F.colore(i), 0.25)
+	p.rig.stop_action()
+	p.start({"presa": gesto, "dir": d, "walk": 0.35 if stile == "arco" else 0.6, "spd": 1.0, "dur": 0.75, "rilascio": attesa, "can": 0.68, "ev": [[0.08, func():
+		var c: Color = F.colore(i)
+		VFX.at(2, VFX.flare.bind(p.bocca_arma(d), 1.2, c, attesa))
+		if stile == "arco" and f in ["scatto", "danza"]:
+			var da: Vector3 = p.bocca_arma(d)
+			VFX.at(2, VFX.beam.bind(da, da + d * v.rng, 0.10, Color(c, 0.5), 0.24))
 	], [attesa, func():
 		if run.room != r or run.over: return
 		_esegui_stile(stile, f, i, v, d, q, 1.0, r)
@@ -170,7 +175,7 @@ func _esegui_stile(stile: String, f: String, i: int, v: Dictionary, d: Vector3, 
 		Audio.play("bow", p.global_position)
 		match f:
 			"scatto", "danza":
-				var opt := {"kind": "arrow", "spd": 32.0, "life": v.rng / 32.0, "mult": v.mult * k, "r": v.rad, "pierce": f == "scatto", "col": c, "src": "tecnica", "d": 1, "type": "phys", "via": ["tec%d" % i]}
+				var opt := {"kind": "arrow", "spd": 32.0, "life": v.rng / 32.0, "mult": v.mult * k, "r": v.rad, "pierce": f == "scatto", "vivo_fx": true, "forte": true, "col": c, "src": "tecnica", "d": 1, "type": "phys", "via": ["tec%d" % i]}
 				if f == "danza": opt.marchio = 5.0
 				Projectile.fire(p, p.bocca_arma(d), d, opt)
 				VFX.scar(p.global_position + d * v.rng * 0.4, atan2(d.x, d.z), v.rng * 0.8, c, 0.34, 0.25)
@@ -182,7 +187,7 @@ func _esegui_stile(stile: String, f: String, i: int, v: Dictionary, d: Vector3, 
 	Audio.play("cast", p.global_position)
 	match f:
 		"scatto":
-			Projectile.fire(p, p.bocca_arma(d), d, {"kind": "orb_vivo", "spd": 13.0, "life": v.rng / 13.0, "mult": v.mult * k, "r": 0.75, "size": 1.45, "esplodi": v.rad, "col": c, "src": "tecnica", "d": 1, "via": ["tec%d" % i]})
+			Projectile.fire(p, p.bocca_arma(d), d, {"kind": "orb_vivo", "spd": 13.0, "life": v.rng / 13.0, "mult": v.mult * k, "r": 0.75, "size": 1.65, "esplodi": v.rad, "forte": true, "col": c, "src": "tecnica", "d": 1, "via": ["tec%d" % i]})
 		"pugnali":
 			_orbite(i, v, k, r)
 		"esplosione":
@@ -207,11 +212,13 @@ func _trappola(i: int, q: Vector3, v: Dictionary, k: float, r: int) -> void:
 			if F.vicini(q, v.rad).any(func(e): return not run.layout.muro(q, e.global_position)):
 				scattata[0] = true
 				VFX.ring(q, v.rad, c, 0.35)
+				VFX.at(2, VFX.flare.bind(q + Vector3.UP * 0.5, 1.1, c, 0.18))
+				VFX.shake(0.12)
 				Audio.play("bow", q)
 				_danno_zona(i, q, v.rad, v.mult * k, 0.5, false)
 				for a in 8:
 					var dir := Vector3.BACK.rotated(Vector3.UP, a * TAU / 8.0)
-					Projectile.fire(p, q + Vector3.UP * 0.45 + dir * 0.2, dir, {"kind": "arrow", "spd": 19.0, "life": 0.25, "mult": v.mult * k * 0.65, "r": 0.45, "pierce": true, "col": c, "src": "tecnica", "d": 1, "type": "phys", "via": ["tec%d" % i]}) )
+					Projectile.fire(p, q + Vector3.UP * 0.45 + dir * 0.2, dir, {"kind": "arrow", "spd": 19.0, "life": 0.25, "mult": v.mult * k * 0.65, "r": 0.45, "pierce": true, "vivo_fx": true, "col": c, "src": "tecnica", "d": 1, "type": "phys", "via": ["tec%d" % i]}) )
 
 func _pioggia(i: int, q: Vector3, v: Dictionary, k: float, r: int) -> void:
 	var F = run.forgia
@@ -222,8 +229,14 @@ func _pioggia(i: int, q: Vector3, v: Dictionary, k: float, r: int) -> void:
 			if run.room != r or run.over or p.dead: return
 			for a in 5:
 				var at: Vector3 = q + Vector3.BACK.rotated(Vector3.UP, a * TAU / 5.0 + j * 0.5) * v.rad * 0.66
-				VFX.beam(at + Vector3(0.7, 4.0, 0), at + Vector3.UP * 0.15, 0.12, c, 0.18)
-			_danno_zona(i, q, v.rad, v.mult * k * 0.42, 0.3, false))
+				var da := at + Vector3(0.7, 4.0, 0)
+				var verso := (at - da).normalized()
+				Projectile.fire(p, da, verso, {"kind": "arrow", "solo_visivo": true, "vivo_fx": true, "spd": da.distance_to(at) / 0.18, "life": 0.18, "col": c})
+			F.dopo(0.18, func():
+				if run.room != r or run.over or p.dead: return
+				VFX.at(2, VFX.burst.bind("magic", q + Vector3.UP * 0.5, Vector3.UP, c, 1.25))
+				VFX.ring(q, v.rad, c, 0.22)
+				_danno_zona(i, q, v.rad, v.mult * k * 0.42, 0.3, false)))
 
 func _orbite(i: int, v: Dictionary, k: float, r: int) -> void:
 	var F = run.forgia
@@ -254,12 +267,17 @@ func _orbite(i: int, v: Dictionary, k: float, r: int) -> void:
 				for e in F.vicini(at, v.rad):
 					if not visti.has(e) and not run.layout.muro(p.global_position, e.global_position):
 						visti[e] = true
-						p.deal(e, v.mult * k * 0.62, _o(i, {"type": "shadow"})))
+						p.deal(e, v.mult * k * 0.62, _o(i, {"type": "shadow"}))
+						if visti.size() <= 2:
+							VFX.at(2, VFX.flare.bind(e.center(), 0.7, c, 0.15)))
 
 func _meteora(i: int, q: Vector3, v: Dictionary, k: float, r: int) -> void:
 	var c: Color = run.forgia.colore(i)
 	VFX.ring(q, v.rad, c, 0.65)
 	var m := Sfera.crea(run, q + Vector3(1.5, 6, 0), c, 1.9)
+	# Cometa: le due scie solide sono figlie della meteora, non particelle aggiunte ogni frame.
+	Sfera.coda(m, Vector3(0.25, 1.0, 0), c, Vector3(0.45, 1.85, 0.45))
+	Sfera.coda(m, Vector3(0.42, 1.8, 0), c.lightened(0.45), Vector3(0.19, 1.4, 0.19))
 	var tw: Tween = run.create_tween()
 	tw.tween_property(m, "global_position", q + Vector3.UP * 0.55, 0.6).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
 	tw.tween_callback(func():
@@ -268,6 +286,10 @@ func _meteora(i: int, q: Vector3, v: Dictionary, k: float, r: int) -> void:
 		VFX.ring(q, v.rad, c, 0.5)
 		VFX.flare(q + Vector3.UP, 2.4, c, 0.3)
 		VFX.burst("magic", q + Vector3.UP, Vector3.UP, c, 1.5)
+		VFX.at(2, VFX.glow.bind(3, q + Vector3.UP, Vector3.ONE * v.rad * 0.85, c, 0.35))
+		for a in 5:
+			var dir := Vector3.BACK.rotated(Vector3.UP, a * TAU / 5.0)
+			VFX.at(2, VFX.scar.bind(q + dir * v.rad * 0.48, atan2(dir.x, dir.z), v.rad * 0.92, c, 0.45, 0.19))
 		_danno_zona(i, q, v.rad, v.mult * k, 5.0)
 		VFX.shake(0.3))
 
@@ -276,11 +298,21 @@ func _fulcro(i: int, q: Vector3, v: Dictionary, k: float, r: int) -> void:
 	var c: Color = F.colore(i)
 	var m := Sfera.crea(run, q + Vector3.UP * 1.25, c, 1.1)
 	VFX.field(q, v.rad, Color(c, 0.32), 1.9)
+	var frammenti := []
+	for j in 3:
+		frammenti.append(Sfera.crea(run, q + Vector3.UP, c.lightened(0.25), 0.42))
 	var tw: Tween = run.create_tween()
-	tw.tween_property(m, "scale", Vector3.ONE * 2.1, 1.8)
+	tw.tween_method(func(t: float):
+		m.scale = Vector3.ONE * lerpf(1.1, 2.1, t)
+		for j in 3:
+			var a := j * TAU / 3.0 + t * TAU * 2.0
+			frammenti[j].global_position = q + Vector3.UP * (1.15 + 0.35 * sin(a * 2.0)) + Vector3.BACK.rotated(Vector3.UP, a) * lerpf(v.rad * 0.78, 0.1, t), 0.0, 1.0, 1.8)
 	tw.tween_callback(func():
 		m.queue_free()
+		for fr in frammenti: fr.queue_free()
 		if run.room != r or run.over or p.dead: return
+		VFX.at(2, VFX.glow.bind(3, q + Vector3.UP, Vector3.ONE * v.rad * 0.75, c, 0.28))
+		VFX.shake(0.22)
 		VFX.flare(q + Vector3.UP, 2.0, c, 0.3)
 		VFX.ring(q, v.rad, c, 0.4)
 		_danno_zona(i, q, v.rad, v.mult * k * 1.3, 3.0))

@@ -58,27 +58,49 @@ func aggiorna(dt: float) -> void:
 	var u := clampf(t / dur, 0.0, 1.0)
 	var want := 1.0 if gesto != "" else 0.0
 	posa = move_toward(posa, want, dt * 12.0)
-	var centro := (sk.get_bone_global_pose(ossa.uarm_l).origin + sk.get_bone_global_pose(ossa.uarm_r).origin) * 0.5
 	var bow := stile == "arco"
+	var release := clampf(float(player.act.get("rilascio", dur * 0.5)) / dur, 0.18, 0.83)
+	var carica := smoothstep(0.0, release * 0.76, u) * (1.0 - smoothstep(release * 0.78, release, u)) * posa
+	var lancio := smoothstep(release * 0.72, release, u) * (1.0 - smoothstep(release + 0.08, 1.0, u)) * posa
+	# Il busto segue il lancio, non la clip della bomba del ninja.
+	if gesto != "":
+		var yaw := (0.25 * carica - 0.14 * lancio) if bow else (-0.28 * carica + 0.24 * lancio)
+		var pitch := -0.07 * carica + 0.12 * lancio
+		var id: int = ossa.chest
+		var pb := sk.get_bone_global_pose(sk.get_bone_parent(id)).basis.orthonormalized()
+		var base := sk.get_bone_rest(id).basis.orthonormalized()
+		var twist := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch)
+		sk.set_bone_pose_rotation(id, (pb.inverse() * twist * pb * base).get_rotation_quaternion())
+	var centro := (sk.get_bone_global_pose(ossa.uarm_l).origin + sk.get_bone_global_pose(ossa.uarm_r).origin) * 0.5
 	var su := Vector3.UP
 	var sinistra := centro + Vector3(0.30, -0.26, 0.24)
 	var destra := centro + Vector3(-0.31, -0.30, 0.16)
 	if bow:
 		# Mano sinistra distesa verso il bersaglio, destra che tende e rilascia la corda.
-		var carica := smoothstep(0.0, 0.35, u) * (1.0 - smoothstep(0.62, 0.96, u))
 		var elev := 0.29 if gesto == "pioggia" else 0.0
-		sinistra = sinistra.lerp(centro + Vector3(0.27, -0.08 + elev, 0.50), posa)
-		destra = destra.lerp(centro + Vector3(-0.06 - carica * 0.20, -0.12 + elev, 0.42 - carica * 0.41), posa)
+		var attiva := maxf(carica, lancio)
+		sinistra = sinistra.lerp(centro + Vector3(0.24, -0.08 + elev, 0.52), attiva)
+		destra = destra.lerp(centro + Vector3(-0.05 - carica * 0.24 - lancio * 0.19, -0.10 + elev, 0.43 - carica * 0.41 - lancio * 0.25), attiva)
 		if gesto == "trappola":
 			sinistra.y -= 0.17 * posa
 			destra.y -= 0.20 * posa
 		su = Vector3(0.0, 1.0, -0.38 if gesto == "pioggia" else 0.0).normalized()
 	else:
-		var spinta := sin(PI * u) * posa
-		# Bastone nella destra, mano libera indica le magie. Niente torsioni da pugnale.
-		destra = destra.lerp(centro + Vector3(-0.32, -0.10, 0.29 + 0.12 * spinta), posa)
-		sinistra = sinistra.lerp(centro + Vector3(0.25, 0.06 if gesto == "meteora" else -0.10, 0.49), posa)
-		su = Vector3(-0.12, 1.0, 0.10 + 0.36 * spinta).normalized()
+		# Carica arretrata, spinta verso il bersaglio, ritorno alla posa neutra.
+		var potente := gesto in ["lancio_forte", "sfera", "fulcro"]
+		destra += Vector3(-0.13, 0.17, -0.30) * carica + Vector3(0.10, 0.14, 0.42) * lancio
+		sinistra += Vector3(0.01, 0.22, 0.10) * carica + Vector3(-0.04, 0.19, 0.31) * lancio
+		su = Vector3(-0.12 - 0.23 * carica, 1.0, 0.1 - 0.55 * carica + (1.15 if potente else 0.85) * lancio).normalized()
+		match gesto:
+			"meteora":
+				destra += Vector3(0.06, 0.25, 0.03) * carica
+				sinistra += Vector3(0.0, 0.25, 0.0) * carica
+				su = Vector3(-0.1, 1, -0.38 * carica + 0.72 * lancio).normalized()
+			"orbite":
+				destra += Vector3(-0.21, 0.04, 0.05) * lancio
+				su = Vector3(-0.12 - 0.95 * lancio, 1, 0.22).normalized()
+			"fulcro":
+				sinistra += Vector3(0.10, 0.08, 0.19) * lancio
 	var mano_l := _braccio("l", sinistra, su if bow else Vector3.UP, Vector3(0.7, -0.6, -0.25))
 	var mano_r := _braccio("r", destra, su if not bow else Vector3.UP, Vector3(-0.85, -0.35, -0.3))
 	var lato := "l" if bow else "r"
