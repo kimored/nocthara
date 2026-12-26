@@ -63,7 +63,6 @@ func _build() -> void:
 			var reduced:= "res://orda_meshes/%s_%s.res" % [char_name, c.name]
 			if ResourceLoader.exists(reduced):
 				c.mesh = load(reduced)
-		if Settings.mobile: c.layers = 5 # default + character lighting layer
 		c.material_override = m
 		c.lod_bias = (1.4 if Settings.mobile else 2.0) if char_name.begins_with("boss_") else (1.5 if char_name == "assassin" else [0.5, 0.7, 1.0][int(Settings.v.outline)]) * (0.45 if Settings.mobile else 1.0)
 		meshes.append(c)
@@ -158,7 +157,6 @@ func equip(side: String, weapon: String) -> void:
 	if weapon == "shield":
 		w.position = w.basis * Vector3(0.04, 0, 0.02)
 		w.basis = w.basis * Basis(Vector3.UP, 0.5)
-	if Settings.mobile: w.layers = 5
 	meshes.append(w)
 	w.tree_exiting.connect(func (): meshes.erase(w))
 

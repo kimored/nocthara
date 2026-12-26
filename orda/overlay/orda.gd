@@ -7,8 +7,11 @@ const CARDS:= [
 	["Ago verde", "Dopo lo scatto\nIl primo colpo avvelena"]
 ]
 const BENCH_DURATION := 40.0
-const BENCH_TARGETS := [0, 12, 24, 36]
-const BENCH_LABELS := ["0 mob", "12 mob", "24 mob", "36 mob"]
+const BENCH_TARGETS := [24, 24, 24, 24]
+const BENCH_LABELS := ["A1 V6", "B1 Surface120", "B2 Surface120", "A2 V6"]
+const BENCH_SURFACE := [0.0, 120.0, 120.0, 0.0]
+const BENCH_SCALES := [0.73, 0.73, 0.73, 0.73]
+const BENCH_TICKS := [60, 60, 60, 60]
 const GOALS:= ["Elimina 12 guardie", "Abbatti l'arciere prima del terzo tiro", "Schiva 2 colpi del colosso"]
 var reserves:= {"skeleton": [], "archer": [], "golem": []}
 var pool_count:= 0
@@ -90,11 +93,30 @@ var v6_probe_clock := 0.0
 var v6_phys_peak := 0.0
 var v6_gpu_peak := 0.0
 var v6_hz_max := 0.0
-var v9_hz_min := INF
-var v9_hz_high := 0
-var v9_hz_samples := 0
 var v6_pause_reset := false
 var phase_spawn_peak := 0.0
+var v8_gpu: Array = [[],[],[],[]]
+var v10_hz: Array = [[],[],[],[]]
+var v10_120 := [0,0,0,0]
+var v8_phys: Array = [[],[],[],[]]
+var v8_render: Array = [[],[],[],[]]
+var v8_process: Array = [[],[],[],[]]
+var v8_mobs: Array = [[],[],[],[]]
+var v8_steps := [0,0,0,0]
+var v8_hits := [0,0,0,0]
+var v8_prev_kills := 0
+var v8_current := -1
+var v8_phase_elapsed := 0.0
+var v8_measure := false
+var v8_next_skill := 0
+var v8_skill_times := [2.4,4.0,5.6,7.2,8.5]
+var v8_skill_names := ["skill1","skill2","skill3","ult","dodge"]
+var v8_start_us := 0
+var v8_baseline_ticks := 60
+var v8_baseline_scale := 0.73
+var v8_probe := 0.0
+var v8_count_total := 0
+var v8_stall := [0,0,0,0]
 
 
 func prepare_pool() -> void:
@@ -255,7 +277,6 @@ func begin_trial() -> void:
 	VFX.time_reset()
 	pipe_base = pipeline_counts()
 	launch()
-	if OS.has_feature("android"): Settings.request_android_refresh(int(Settings.v.fps), true)
 	if "--orda-ui-test" in OS.get_cmdline_user_args() and OS.has_feature("editor"): test_settings.call_deferred()
 	if "--orda-perf-test" in OS.get_cmdline_user_args() and OS.has_feature("editor"): perf_sample.call_deferred()
 
@@ -280,10 +301,12 @@ func launch() -> void:
 	player.max_hp *= 3.0
 	player.hp = player.max_hp
 	player.energy = player.s.energy
-	if stage > 0: special()
-	if test:
-		Engine.time_scale = 1
-		Hub.bot = {"skip": true, "attack": not Game.has_meta("retry_test")}
+	v8_baseline_ticks = Engine.physics_ticks_per_second
+	v8_baseline_scale = get_viewport().scaling_3d_scale
+	# All rounds use the same arena, population and automated combat inputs.
+	Hub.bot = {"skip": true, "attack": true, "move": Vector2.ZERO}
+	Engine.time_scale = 1.0
+	apply_benchmark_phase(0)
 
 func special() -> void:
 	var pos = location()
@@ -330,45 +353,68 @@ func _physics_process(dt: float) -> void:
 	measured_physics += 1
 	elapsed += realtime
 	realtime = 0.0
-	if test and not Game.has_meta("retry_test"):
-		test_clock -= dt
-		if test_clock <= 0:
-			test_clock = 1.4
-			Hub.press(["dodge", "skill1", "skill2", "skill3", "ult"][test_step % 5])
-			test_step += 1
-	# A fixed 40-second workload, with no goals or upgrade breaks.
-	if player.tier >= 3: high += dt
-	bench_phase = 0 if elapsed < 5.0 else (1 if elapsed < 15.0 else (2 if elapsed < 27.0 else 3))
-	var target: int = BENCH_TARGETS[bench_phase]
-	if elapsed >= 27.0 and not special_spawned:
-		var q = location()
-		if q != null:
-			focus_enemy = spawn("archer", q)
-			if is_instance_valid(focus_enemy):
-				focus_enemy.alert = 99
-				special_spawned = true
-	if elapsed >= 28.0 and not has_meta("bench_golem"):
-		var q = location()
-		if q != null:
-			var big := spawn("golem", q)
-			if is_instance_valid(big):
-				big.alert = 99
-				set_meta("bench_golem", true)
-	if enemies.size() < target and elapsed >= next_spawn_at:
+	var p := mini(3, floori(elapsed / 10.0))
+	if p != v8_current:
+		apply_benchmark_phase(p)
+	v8_phase_elapsed = elapsed - 10.0 * p
+	v8_measure = v8_phase_elapsed >= 2.0
+	if v8_measure:
+		v8_steps[p] += 1
+	# Fixed combat pattern; movement is handled by the test. No objectives.
+	if v8_next_skill < v8_skill_times.size() and v8_phase_elapsed >= v8_skill_times[v8_next_skill]:
+		Hub.press(v8_skill_names[v8_next_skill])
+		v8_next_skill += 1
+	if enemies.size() < BENCH_TARGETS[p] and elapsed >= next_spawn_at:
 		next_spawn_at = elapsed + 0.10
 		var q = location()
 		if q != null:
 			var e := spawn("skeleton", q)
 			if is_instance_valid(e):
 				e.alert = 99
-				e.dmg *= 0.40
-				e.max_hp *= 0.76
+				e.dmg *= 0.25
+				e.max_hp *= 3.0
 				e.hp = e.max_hp
-	bench_peak[bench_phase] = maxi(bench_peak[bench_phase], enemies.size())
+	bench_peak[p] = maxi(bench_peak[p], enemies.size())
 	if player.hp < player.max_hp * 0.35:
 		player.hp = player.max_hp
 	if elapsed >= BENCH_DURATION:
 		finish(true)
+
+func apply_benchmark_phase(p: int) -> void:
+	v8_current = p
+	bench_phase = p
+	v8_measure = false
+	v8_phase_elapsed = 0.0
+	v8_next_skill = 0
+	v8_probe = 0.0
+	# One change at each boundary; warmup frames are excluded from comparisons.
+	Engine.physics_ticks_per_second = BENCH_TICKS[p]
+	if p == 0 or BENCH_SURFACE[p] != BENCH_SURFACE[p - 1]:
+		Settings.v10_surface_hint(BENCH_SURFACE[p])
+	if not is_equal_approx(get_viewport().scaling_3d_scale, BENCH_SCALES[p]):
+		get_viewport().scaling_3d_scale = BENCH_SCALES[p]
+	player.cds.clear()
+	player.energy = player.s.energy
+	player.hp = player.max_hp
+	Hub.clear()
+	player.global_position = layout.rooms[room].c
+	player.velocity = Vector3.ZERO
+	player.knock = Vector3.ZERO
+	player.reset_physics_interpolation()
+	cam.snap()
+	next_spawn_at = elapsed
+	# Fill the same 24-enemy workload immediately outside the measured interval.
+	spawn_rng.seed = 741
+	for i in range(BENCH_TARGETS[p] - enemies.size()):
+		var q = location()
+		if q == null: continue
+		var e := spawn("skeleton", q)
+		if is_instance_valid(e):
+			e.alert = 99
+			e.dmg *= 0.25
+			e.max_hp *= 3.0
+			e.hp = e.max_hp
+	print("V10 phase ", p, " scale ", get_viewport().scaling_3d_scale, " ticks ", Engine.physics_ticks_per_second, " mobs ", enemies.size())
 
 func _process(dt: float) -> void:
 	super(dt)
@@ -380,27 +426,39 @@ func _process(dt: float) -> void:
 	if test or DisplayServer.get_name() == "headless":
 		real_dt = dt / maxf(0.001, Engine.time_scale)
 	realtime += real_dt
-	frames.append(real_dt)
-	bench_frames[bench_phase].append(real_dt)
-	if real_dt > 0.03334: bench_slow += 1
+	if v8_measure:
+		frames.append(real_dt)
+		bench_frames[bench_phase].append(real_dt)
+		v8_mobs[bench_phase].append(enemies.size())
+		if real_dt > 0.03334:
+			bench_slow += 1
+			v8_stall[bench_phase] += 1
 	if now - last_spawn_wall < 200000:
 		bench_spawn_frames.append(real_dt)
 	else:
 		bench_other_frames.append(real_dt)
 	measured_frames += 1
 	if stat.t - last_spawn < 0.2: spawn_frame_peak = maxf(spawn_frame_peak, real_dt * 1000.0)
-	# Fixed 3D resolution for comparable measurements. Never resize targets mid-test.
+	# Record each condition separately; render transition frames are excluded.
+	if v8_measure:
+		v8_probe += real_dt
+		if v8_probe >= 0.2 and DisplayServer.get_name() != "headless":
+			v8_probe = 0.0
+			var rid := get_viewport().get_viewport_rid()
+			var hz := DisplayServer.screen_get_refresh_rate()
+			if hz > 0:
+				v10_hz[bench_phase].append(hz)
+				if hz >= 115.0: v10_120[bench_phase] += 1
+			v8_gpu[bench_phase].append(RenderingServer.viewport_get_measured_render_time_gpu(rid))
+			v8_render[bench_phase].append(RenderingServer.viewport_get_measured_render_time_cpu(rid))
+			v8_phys[bench_phase].append(Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
+			v8_process[bench_phase].append(Performance.get_monitor(Performance.TIME_PROCESS) * 1000.0)
 	v6_probe_clock += real_dt
 	if v6_probe_clock >= 0.25 and DisplayServer.get_name() != "headless":
 		v6_probe_clock = 0.0
 		v6_phys_peak = maxf(v6_phys_peak, Performance.get_monitor(Performance.TIME_PHYSICS_PROCESS) * 1000.0)
 		v6_gpu_peak = maxf(v6_gpu_peak, RenderingServer.viewport_get_measured_render_time_gpu(get_viewport().get_viewport_rid()))
-		var hz := DisplayServer.screen_get_refresh_rate()
-		if hz > 0:
-			v6_hz_max = maxf(v6_hz_max, hz)
-			v9_hz_min = minf(v9_hz_min, hz)
-			v9_hz_samples += 1
-			if hz >= 115.0: v9_hz_high += 1
+		v6_hz_max = maxf(v6_hz_max, DisplayServer.screen_get_refresh_rate())
 	measure_t += real_dt
 	if measure_t >= 1.0:
 		measure_t = 0.0
@@ -521,22 +579,21 @@ func _on_death(_a: Actor) -> void:
 func finish(win: bool) -> void:
 	playing = false
 	over = true
-	frames.sort()
-	var fps := average_fps(frames)
-	var p99 := percentile(frames, 0.99)
-	report = "40 s   |   Uccisioni %d   |   Mob attivati %d   |   FPS medi %.1f" % [stat.kills, activations, fps]
-	report += "\nP99 %.1f ms   |   Frame >33ms: %d / %d" % [p99, bench_slow, frames.size()]
+	Hub.bot.clear()
+	Settings.v10_surface_hint(0.0)
+	Engine.physics_ticks_per_second = v8_baseline_ticks
+	get_viewport().scaling_3d_scale = v8_baseline_scale
+	report = "40 s | 24 mob | Scala 73% | Fisica 60 Hz | 2 s warmup/fase"
 	for i in BENCH_TARGETS.size():
 		var a: Array = bench_frames[i]
-		report += "\n%s (picco %d): %.1f FPS  /  P99 %.1f ms" % [BENCH_LABELS[i], bench_peak[i], average_fps(a), percentile(a, 0.99)]
-	report += "\nSpawn max %.2f ms  |  P99 vicino/lontano spawn %.1f / %.1f ms" % [spawn_max_ms, percentile(bench_spawn_frames, 0.99), percentile(bench_other_frames, 0.99)]
-	if render_samples > 0:
-		report += "\nGPU %.1f / %.1f ms picco  |  Fisica %.1f / %.1f ms picco" % [gpu_render_sum / render_samples, v6_gpu_peak, phys_sum / render_samples, v6_phys_peak]
-		var pipe := pipeline_counts() - pipe_base
-		report += "\nTriangoli %d   Draw %d   Pipeline draw/spec %d/%d" % [tri_peak, draw_peak, pipe.x, pipe.y]
-		report += "\nDisplay %.0f–%.0f Hz  |  120Hz %d%% campioni  |  Cap %d  |  Scala %d%%" % [v9_hz_min if v9_hz_samples else 0.0, v6_hz_max, roundi(100.0 * v9_hz_high / maxi(1, v9_hz_samples)), int(Settings.v.fps), roundi(get_viewport().scaling_3d_scale * 100)]
+		report += "\n%s | %.1f FPS | P99 %.1f ms | Mob %.1f" % [BENCH_LABELS[i], average_fps(a), percentile(a,0.99), sample_mean(v8_mobs[i])]
+		report += "\nGPU %.1f | Fis %.1f | Display %.0f-%.0f Hz (%d%% a 120) | Stalli %d" % [sample_mean(v8_gpu[i]),sample_mean(v8_phys[i]),float(v10_hz[i].min()) if not v10_hz[i].is_empty() else 0.0,float(v10_hz[i].max()) if not v10_hz[i].is_empty() else 0.0,roundi(100.0*v10_120[i]/maxi(1,v10_hz[i].size())),v8_stall[i]]
+	report += "\nA: richiesta finestra | B: finestra + Surface | Cap %d" % int(Settings.v.fps)
 	print("ORDA end ", win, " ", stat.t, " ", report)
 	present(true)
+
+func sample_mean(a: Array) -> float:
+	return a.reduce(func(x,y): return x+y, 0.0) / maxi(1,a.size())
 
 func average_fps(a: Array) -> float:
 	return a.size() / maxf(0.001, a.reduce(func(x, y): return x + y, 0.0))
@@ -568,9 +625,9 @@ func present(final: bool) -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(column)
 	panel.theme = UI.theme()
-	var title:= "BENCHMARK V9" if final else "SCEGLI UN POTERE"
+	var title:= "DIAGNOSI V10" if final else "SCEGLI UN POTERE"
 	var subtitle: String = report if final else ("Obiettivo riuscito   +10% vita" if success else "Obiettivo mancato") + "\nProssima ondata   " + GOALS[stage + 1]
-	for l in [UI.label(title, 62, UI.GOLD, true), UI.label(subtitle, 27, UI.TXT)]:
+	for l in [UI.label(title, 62, UI.GOLD, true), UI.label(subtitle, 25, UI.TXT)]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 		column.add_child(l)
 	var row:= UI.hbox([], 30)
@@ -627,8 +684,8 @@ func draw_trial() -> void:
 	var gold:= Color("ffd36a")
 	var aqua:= Color("65e6ed")
 	var remaining := maxi(0, ceili(BENCH_DURATION - elapsed))
-	var line := "TEST V9    %02ds     %d/%d FPS" % [remaining, Engine.get_frames_per_second(), int(Settings.v.fps)]
-	var detail := "Carico %d/%d mob · Usa liberamente le abilità" % [enemies.size(), BENCH_TARGETS[bench_phase]]
+	var line := "TEST V10    %02ds     %d/%d FPS" % [remaining, Engine.get_frames_per_second(), int(Settings.v.fps)]
+	var detail := "%s | %d mob | test automatico" % [BENCH_LABELS[bench_phase], enemies.size()]
 	overlay.draw_rect(Rect2(mid - 360, 26, 720, 94), Color(0.035, 0.015, 0.07, 0.86))
 	overlay.draw_string(UI.bold(), Vector2(mid - 355, 63), line, HORIZONTAL_ALIGNMENT_CENTER, 710, 29, gold)
 	overlay.draw_string(UI.bold(), Vector2(mid - 355, 103), detail, HORIZONTAL_ALIGNMENT_CENTER, 710, 29, ink)
@@ -763,9 +820,6 @@ func _shadows() -> void:
 		return
 	if has_meta("v6_lights"): return
 	set_meta("v6_lights", true)
-	# The directional shadow pass redraws the entire arena. Keep lighting,
-	# cel shading and all skill effects, but remove that pass in this benchmark.
-	if int(Settings.v.fps) == 120: world.sun.shadow_enabled = false
 	var ordered := lights.duplicate()
 	ordered.sort_custom(func(a, b): return a.global_position.distance_squared_to(player.global_position) < b.global_position.distance_squared_to(player.global_position))
 	for i in ordered.size():
