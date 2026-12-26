@@ -177,10 +177,12 @@ func burst(kind: String, pos: Vector3, dir:= Vector3.UP, col = null, sc:= 1.0) -
 	g.emitting = true
 
 static var _arcs:= {}
-static func arc_mesh(r: float, w: float, deg: float) -> ArrayMesh:
-	r = snappedf(r, 0.05)
-	w = snappedf(w, 0.05)
-	var key:= "%.2f_%.2f_%d" % [r, w, deg]
+static var _slash_arcs := {}
+static func arc_mesh(r: float, w: float, deg: float, snap := true) -> ArrayMesh:
+	if snap:
+		r = snappedf(r, 0.05)
+		w = snappedf(w, 0.05)
+	var key:= "%.2f_%.2f_%d_%s" % [r, w, deg, str(snap)]
 	if _arcs.has(key):
 		return _arcs[key]
 	var st:= SurfaceTool.new()
@@ -203,8 +205,12 @@ func slash(pos: Vector3, yaw: float, r: float, deg:= 150.0, tilt:= 0.0, flip:= f
 		return
 	col.a = minf(col.a, 0.52 if pri == 2 else 0.35)
 	var m: MeshInstance3D = _next(_slash, "slash")
-	m.mesh = arc_mesh(r * 0.98, r * 0.4, deg)
-	m.global_transform = Transform3D(Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, tilt + (PI if flip else 0.0)), pos)
+	# All slashes have the same radius/width ratio. Share one unit mesh per angle,
+	# scaling its transform rather than allocating a differently sized mesh.
+	if not _slash_arcs.has(deg): _slash_arcs[deg] = arc_mesh(0.98, 0.4, deg, false)
+	m.mesh = _slash_arcs[deg]
+	var orientation := Basis(Vector3.UP, yaw) * Basis(Vector3.RIGHT, pitch) * Basis(Vector3.BACK, tilt + (PI if flip else 0.0))
+	m.global_transform = Transform3D(orientation.scaled_local(Vector3(r, 1, r)), pos)
 	m.set_instance_shader_parameter("col", col)
 	_run(m, t)
 
@@ -482,6 +488,7 @@ func clear() -> void:
 			g.hide()
 	for a in [_slash, _glow, _tele, _lights, _decals, _ghosts, _dist, _flare]:
 		for n in a:
+			if n.has_meta("tw") and n.get_meta("tw") is Tween: (n.get_meta("tw") as Tween).kill()
 			n.visible = false
 	_late.clear()
 	load_ = 0.0
@@ -505,3 +512,44 @@ func preload_orda_particles(pos: Vector3) -> void:
 		await get_tree().process_frame
 		sample.emitting = false
 		sample.hide()
+
+
+# Called while the loading screen is still opaque. No damage, movement, or actual
+# skill logic is triggered: only render resources and the existing VFX pool.
+func preload_orda_effects(pos: Vector3) -> void:
+	var old_pri := pri
+	pri = 3
+	var angles := [150.0, 155.0, 165.0, 170.0, 175.0, 180.0, 300.0]
+	for recipe in DB.vfx.values():
+		for layer in recipe:
+			if layer.k == "slash":
+				var arc: float = layer.get("arc", 170.0)
+				if not angles.has(arc): angles.append(arc)
+	for angle in angles:
+		slash(pos, 0.0, 2.4, angle)
+		await get_tree().process_frame
+	# Play each effect's visual layers once, including delayed layers, without
+	# invoking any camera shake or modifying combat state.
+	for recipe in DB.vfx.values():
+		for layer in recipe:
+			if layer.k == "shake": continue
+			_layer(layer, pos, Vector3.FORWARD, 1.0)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		clear()
+	for i in 4:
+		tele(i, pos, 0.0, 2.0, 1.0, 0.4)
+	await get_tree().process_frame
+	clear()
+	if _fxn > 0:
+		# Allocate the normal 40-entry decal pool before the first hit.
+		while _decals.size() < 40:
+			blood(pos)
+			if _decals.size() % 5 == 0:
+				await get_tree().process_frame
+				clear()
+			if _decals.size() < 40 and load_ >= lim("cap"): load_ = 0.0
+	clear()
+	cam_shake = 0.0
+	dyn = 1.0
+	pri = old_pri

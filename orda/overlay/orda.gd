@@ -88,6 +88,8 @@ var bench_spawn_frames: Array[float] = []
 var bench_other_frames: Array[float] = []
 var last_spawn_wall := -10000000
 var pipe_base := Vector2i.ZERO
+var warm_ms := 0.0
+var warm_pipe := Vector2i.ZERO
 var v6_hud_clock := 0.0
 var v6_probe_clock := 0.0
 var v6_phys_peak := 0.0
@@ -249,6 +251,42 @@ func spawn(k: String, p: Vector3, el:= "", summoned:= false) -> Enemy:
 	spawn_max_ms = maxf(spawn_max_ms, (Time.get_ticks_usec() - started) / 1000.0)
 	return e
 
+func prepare_render_warmup() -> void:
+	var start := Time.get_ticks_usec()
+	var before := pipeline_counts()
+	_shadows()
+	prepare_arena_materials()
+	# Render both material variants while the loading overlay is still present.
+	set_arena_fast(true)
+	for i in 12: await get_tree().process_frame
+	set_arena_fast(false)
+	for i in 12: await get_tree().process_frame
+	await VFX.preload_orda_effects(player.center())
+	# Warm blade/arrow/orb pipelines and allocate a small reusable projectile pool.
+	for i in 12:
+		var shot := Projectile.new()
+		add_child(shot)
+		Projectile.pool.append(shot)
+		shot.set_physics_process(false)
+		var kind: String = ["blade", "arrow", "void"][i % 3]
+		shot._go(player, player.center(), Vector3.FORWARD, {"kind":kind})
+		await get_tree().process_frame
+		shot.off()
+		shot.set_physics_process(true)
+	# Prepare the actual trail material and geometry type without triggering attacks.
+	for tr in player.trails:
+		tr.im.surface_begin(Mesh.PRIMITIVE_TRIANGLE_STRIP)
+		for j in 4:
+			tr.im.surface_set_uv(Vector2(float(j % 2),float(j / 2)))
+			tr.im.surface_add_vertex(player.center() + Vector3(float(j % 2)*0.1, float(j / 2)*0.1,0.0))
+		tr.im.surface_end()
+	await get_tree().process_frame
+	for tr in player.trails: tr.im.clear_surfaces()
+	VFX.clear()
+	warm_ms = (Time.get_ticks_usec() - start) / 1000.0
+	warm_pipe = pipeline_counts() - before
+	print("V12 warmup ms ", warm_ms, " pipelines ", warm_pipe, " projectiles ", Projectile.pool.size())
+
 func begin_trial() -> void:
 	spawn_rng.seed = 741
 	if DisplayServer.get_name() != "headless":
@@ -277,12 +315,6 @@ func begin_trial() -> void:
 	# Stabilize lighting before the timer starts; no allocations from changing scale.
 	_shadows()
 	VFX.time_reset()
-	prepare_arena_materials()
-	# Warm both shader variants before starting the timer.
-	set_arena_fast(true)
-	for i in 12: await get_tree().process_frame
-	set_arena_fast(false)
-	for i in 12: await get_tree().process_frame
 	pipe_base = pipeline_counts()
 	launch()
 	if "--orda-ui-test" in OS.get_cmdline_user_args() and OS.has_feature("editor"): test_settings.call_deferred()
@@ -453,7 +485,7 @@ func apply_benchmark_phase(p: int) -> void:
 			e.dmg *= 0.25
 			e.max_hp *= 3.0
 			e.hp = e.max_hp
-	print("V11 phase ", p, " scale ", get_viewport().scaling_3d_scale, " ticks ", Engine.physics_ticks_per_second, " mobs ", enemies.size())
+	print("V12 phase ", p, " scale ", get_viewport().scaling_3d_scale, " ticks ", Engine.physics_ticks_per_second, " mobs ", enemies.size())
 
 func _process(dt: float) -> void:
 	super(dt)
@@ -627,7 +659,8 @@ func finish(win: bool) -> void:
 		var a: Array = bench_frames[i]
 		report += "\n%s | %.1f FPS | P99 %.1f ms | Mob %.1f" % [BENCH_LABELS[i], average_fps(a), percentile(a,0.99), sample_mean(v8_mobs[i])]
 		report += "\nGPU %.1f | Fis %.1f | Display %.0f-%.0f Hz (%d%% a 120) | Stalli %d" % [sample_mean(v8_gpu[i]),sample_mean(v8_phys[i]),float(v10_hz[i].min()) if not v10_hz[i].is_empty() else 0.0,float(v10_hz[i].max()) if not v10_hz[i].is_empty() else 0.0,roundi(100.0*v10_120[i]/maxi(1,v10_hz[i].size())),v8_stall[i]]
-	report += "\nA: PBR originale | B: luci arena ottimizzate | Cap %d" % int(Settings.v.fps)
+	var live_pipe := pipeline_counts() - pipe_base
+	report += "\nWarmup %.1fs | Pipeline draw/spec: prima %d/%d, gioco %d/%d" % [warm_ms/1000.0, warm_pipe.x,warm_pipe.y,live_pipe.x,live_pipe.y]
 	print("ORDA end ", win, " ", stat.t, " ", report)
 	present(true)
 
@@ -664,7 +697,7 @@ func present(final: bool) -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(column)
 	panel.theme = UI.theme()
-	var title:= "DIAGNOSI V11" if final else "SCEGLI UN POTERE"
+	var title:= "DIAGNOSI V12" if final else "SCEGLI UN POTERE"
 	var subtitle: String = report if final else ("Obiettivo riuscito   +10% vita" if success else "Obiettivo mancato") + "\nProssima ondata   " + GOALS[stage + 1]
 	for l in [UI.label(title, 62, UI.GOLD, true), UI.label(subtitle, 25, UI.TXT)]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -723,7 +756,7 @@ func draw_trial() -> void:
 	var gold:= Color("ffd36a")
 	var aqua:= Color("65e6ed")
 	var remaining := maxi(0, ceili(BENCH_DURATION - elapsed))
-	var line := "TEST V11    %02ds     %d/%d FPS" % [remaining, Engine.get_frames_per_second(), int(Settings.v.fps)]
+	var line := "TEST V12    %02ds     %d/%d FPS" % [remaining, Engine.get_frames_per_second(), int(Settings.v.fps)]
 	var detail := "%s | %d mob | test automatico" % [BENCH_LABELS[bench_phase], enemies.size()]
 	overlay.draw_rect(Rect2(mid - 360, 26, 720, 94), Color(0.035, 0.015, 0.07, 0.86))
 	overlay.draw_string(UI.bold(), Vector2(mid - 355, 63), line, HORIZONTAL_ALIGNMENT_CENTER, 710, 29, gold)
