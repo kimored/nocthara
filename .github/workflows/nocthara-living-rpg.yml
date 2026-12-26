@@ -1,0 +1,60 @@
+name: NOCTHARA Living RPG Android (Milestone 1)
+on:
+  push:
+    branches: [nocthara-living-rpg]
+    paths: ['nocthara/**', '.github/workflows/nocthara-living-rpg.yml']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - name: Install Godot 4.8 and Android templates
+        run: |
+          set -eux
+          url=https://github.com/godotengine/godot/releases/download/4.8-stable
+          curl --fail --location --retry 3 "$url/Godot_v4.8-stable_linux.x86_64.zip" -o /tmp/godot.zip
+          unzip -q /tmp/godot.zip -d /tmp/godot
+          sudo install /tmp/godot/Godot_v4.8-stable_linux.x86_64 /usr/local/bin/godot
+          curl --fail --location --retry 3 "$url/Godot_v4.8-stable_export_templates.tpz" -o /tmp/templates.tpz
+          mkdir -p "$HOME/.local/share/godot/export_templates/4.8.stable"
+          unzip -j /tmp/templates.tpz templates/android_debug.apk templates/android_release.apk templates/version.txt -d "$HOME/.local/share/godot/export_templates/4.8.stable"
+          sdkmanager 'platforms;android-36' 'build-tools;36.1.0' 'platform-tools'
+      - name: Configure separate debug signing
+        run: |
+          mkdir -p "$HOME/.android" "$HOME/.config/godot"
+          keytool -genkeypair -keystore "$HOME/.android/debug.keystore" -storepass android -keypass android -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=NOCTHARA Living,C=IT"
+          cat > "$HOME/.config/godot/editor_settings-4.8.tres" <<EOF
+          [gd_resource type="EditorSettings" format=3]
+          [resource]
+          export/android/android_sdk_path = "$ANDROID_HOME"
+          export/android/java_sdk_path = "$JAVA_HOME"
+          export/android/debug_keystore = "$HOME/.android/debug.keystore"
+          export/android/debug_keystore_user = "androiddebugkey"
+          export/android/debug_keystore_pass = "android"
+          EOF
+      - name: Sync assets, run test suite and export signed APK
+        run: |
+          python3 nocthara/sync_assets.py
+          godot --headless --path nocthara --import
+          godot --headless --path nocthara --fixed-fps 60 --quit-after 3000 -- --test-suite 2>&1 | tee living-test.log
+          grep -q 'TEST_SUITE_PASS 0' living-test.log
+          if grep -q 'SCRIPT ERROR' living-test.log; then exit 1; fi
+          mkdir -p dist
+          godot --headless --path nocthara --export-debug Android "$PWD/dist/Nocthara-LivingRPG-M1.apk"
+          "$ANDROID_HOME/build-tools/36.1.0/apksigner" verify --verbose dist/Nocthara-LivingRPG-M1.apk
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Nocthara-LivingRPG-M1
+          path: dist/Nocthara-LivingRPG-M1.apk

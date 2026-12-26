@@ -1,0 +1,102 @@
+{
+	"archer": {
+		"run": 3.6,
+		"walk": 1.6,
+		"walk_b": 1.6,
+		"walk_l": 1.6,
+		"walk_r": 1.6
+	},
+	"assassin": {
+		"run_b": 6.4,
+		"run_f": 6.4,
+		"run_l": 6.4,
+		"run_r": 6.4,
+		"sneak": 6.0,
+		"sprint": 9.0,
+		"walk": 2.2
+	},
+	"boss_jailer": {
+		"run": 3.4,
+		"walk": 1.5,
+		"walk_b": 1.5,
+		"walk_l": 1.5,
+		"walk_r": 1.5
+	},
+	"boss_king": {
+		"run": 4.0,
+		"walk": 1.7,
+		"walk_b": 1.7,
+		"walk_l": 1.7,
+		"walk_r": 1.7
+	},
+	"boss_oracle": {
+		"run": 4.0,
+		"walk": 1.8,
+		"walk_b": 1.8,
+		"walk_l": 1.8,
+		"walk_r": 1.8
+	},
+	"corrupted": {
+		"run": 5.6,
+		"walk": 2.4,
+		"walk_b": 2.4,
+		"walk_l": 2.4,
+		"walk_r": 2.4
+	},
+	"demon": {
+		"run": 4.8,
+		"walk": 1.9,
+		"walk_b": 1.9,
+		"walk_l": 1.9,
+		"walk_r": 1.9
+	},
+	"golem": {
+		"run": 2.6,
+		"walk": 1.3,
+		"walk_b": 1.3,
+		"walk_l": 1.3,
+		"walk_r": 1.3
+	},
+	"hound": {
+		"run": 6.0,
+		"walk": 1.8,
+		"walk_b": 1.8,
+		"walk_l": 1.8,
+		"walk_r": 1.8
+	},
+	"knight": {
+		"run": 3.4,
+		"walk": 1.5,
+		"walk_b": 1.5,
+		"walk_l": 1.5,
+		"walk_r": 1.5
+	},
+	"mage": {
+		"run": 3.0,
+		"walk": 1.5,
+		"walk_b": 1.5,
+		"walk_l": 1.5,
+		"walk_r": 1.5
+	},
+	"skeleton": {
+		"run": 3.9,
+		"walk": 1.5,
+		"walk_b": 1.5,
+		"walk_l": 1.5,
+		"walk_r": 1.5
+	},
+	"specter": {
+		"run": 4.2,
+		"walk": 1.8,
+		"walk_b": 1.8,
+		"walk_l": 1.8,
+		"walk_r": 1.8
+	},
+	"spider": {
+		"run": 4.0,
+		"walk": 1.6,
+		"walk_b": 1.6,
+		"walk_l": 1.6,
+		"walk_r": 1.6
+	}
+}

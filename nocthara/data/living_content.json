@@ -1,0 +1,378 @@
+{
+  "disciplines": {
+    "pugnali": {
+      "name": "Assassino",
+      "weapon": "Pugnali",
+      "color": "b86eff",
+      "icon": "skills/attack",
+      "mechanic": "Letalità d'Ombra",
+      "mechanic_desc": "Schivate perfette e colpi alle spalle accelerano Frenesia e carica Ultimate.",
+      "summary": "Velocità estrema, ombre, teletrasporti, veleno e colpi concatenati.",
+      "skills": ["shadowstep", "smoke", "bladedance", "veil", "knives", "flashcut", "clone", "venom", "chain", "mark"],
+      "ults": ["eclipse", "dominion", "judgement"],
+      "starters": ["shadowstep", "knives", "bladedance"]
+    },
+    "katana": {
+      "name": "Samurai",
+      "weapon": "Katana",
+      "color": "c86eff",
+      "icon": "skills/kat_attack",
+      "mechanic": "Concentrazione",
+      "mechanic_desc": "Sale con combo complete, parate e schivate perfette. A 100 potenzia la prossima abilità.",
+      "summary": "Impugnatura a due mani, fendenti Iaido, contrattacchi e tagli dimensionali.",
+      "skills": ["kat0", "kat1", "kat2", "kat4", "kat5", "kat6", "kat7", "kat8", "kat9"],
+      "ults": ["kat3", "kat10", "kat11"],
+      "starters": ["kat0", "kat1", "kat8"]
+    },
+    "falce": {
+      "name": "Berserker",
+      "weapon": "Falce",
+      "color": "bc30ff",
+      "icon": "skills/fal_attack",
+      "mechanic": "Furia",
+      "mechanic_desc": "Sale colpendo gruppi e con impatti pesanti. Amplifica fulmini e potenza degli schianti.",
+      "summary": "Lama nera al neon, vortici gravitazionali, balzi cataclismici e scariche elettriche.",
+      "skills": ["fal0", "fal1", "fal2", "fal4", "fal5", "fal6", "fal7", "fal8", "fal9"],
+      "ults": ["fal3", "fal10", "fal11"],
+      "starters": ["fal0", "fal1", "fal2"]
+    },
+    "shuriken": {
+      "name": "Shinobi",
+      "weapon": "Shuriken",
+      "color": "e058ff",
+      "icon": "skills/shu_attack",
+      "mechanic": "Cinetica",
+      "mechanic_desc": "Rimbalzi e colpi multipli caricano raffiche bonus e riducono i tempi di ricarica.",
+      "summary": "Combattimento a distanza frenetico, lame rotanti, mine, rimbalzi e reti di fili.",
+      "skills": ["shu0", "shu1", "shu2", "shu4", "shu5", "shu6", "shu7", "shu8", "shu9"],
+      "ults": ["shu3", "shu10", "shu11"],
+      "starters": ["shu0", "shu1", "shu7"]
+    },
+    "mago": {
+      "name": "Mago",
+      "weapon": "Elementi",
+      "color": "ff6a28",
+      "icon": "skills/mag_attack_0",
+      "mechanic": "Reazioni Elementali",
+      "mechanic_desc": "Fuoco+Ghiaccio: Shock Termico · Ghiaccio+Fulmine: Frammentazione · Fuoco+Fulmine: Sovraccarico.",
+      "summary": "Mani nude avvolte da aura elementale. Combina liberamente Fuoco, Ghiaccio e Fulmine.",
+      "skills": ["mag0", "mag1", "mag2", "mag4", "mag5", "mag6", "mag7", "mag8", "mag9"],
+      "ults": ["mag3", "mag10", "mag11"],
+      "starters": ["mag0", "mag4", "mag7"]
+    }
+  },
+  "essences": {
+    "ombra":    {"name": "Ombra",    "color": "9866ff", "icon": "s_moon",  "desc": "Genera un'onda d'ombra ritardata e aumenta il danno critico (+20%)."},
+    "veleno":   {"name": "Veleno",   "color": "74ff48", "icon": "s_skull", "desc": "Contamina i bersagli con tossina corrosiva che scoppia alla morte."},
+    "sangue":   {"name": "Sangue",   "color": "ff4664", "icon": "s_dot",   "desc": "Infligge emorragia profonda e rigenera il 3% della salute ai colpi chiave."},
+    "fuoco":    {"name": "Fuoco",    "color": "ff6218", "icon": "s_star",  "desc": "Incendia l'area d'impatto con fiamme Hades e applica marchio Fuoco."},
+    "ghiaccio": {"name": "Ghiaccio", "color": "48d8ff", "icon": "s_ring",  "desc": "Cristallizza i nemici rallentandoli (-45%) e applica marchio Ghiaccio."},
+    "fulmine":  {"name": "Fulmine",  "color": "b848ff", "icon": "s_excl",  "desc": "Scatena scariche elettriche verso 3 nemici vicini e applica marchio Fulmine."},
+    "vuoto":    {"name": "Vuoto",    "color": "d48aff", "icon": "s_eye",   "desc": "Piega lo spazio attirando i nemici verso il punto d'impatto."}
+  },
+  "behaviors": {
+    "duplicazione": {"name": "Duplicazione",     "color": "d4a0ff", "icon": "s_hood",  "desc": "Un'ombra ripete l'abilità dopo 0,32s con una seconda onda d'impatto."},
+    "inseguimento": {"name": "Inseguimento",     "color": "78e6ff", "icon": "s_arrow", "desc": "Lancia 2 lame/dardi spettrali a ricerca verso i nemici più vicini."},
+    "detonazione":  {"name": "Detonazione",      "color": "ff9448", "icon": "s_star",  "desc": "Dopo 0,45s il punto d'impatto esplode in una seconda area da 4,2 m."},
+    "persistenza":  {"name": "Persistenza",      "color": "ffd050", "icon": "s_ring",  "desc": "Lascia un nucleo pulsante per 3,5s che danneggia periodicamente l'area."},
+    "rimbalzo":     {"name": "Rimbalzo",         "color": "e668ff", "icon": "s_up",    "desc": "I colpi rimbalzano verso fino a 3 bersagli addizionali vicini."},
+    "catena":       {"name": "Reazione a Catena","color": "a460ff", "icon": "s_excl",  "desc": "Uccidere con questa abilità genera un'esplosione che si propaga."},
+    "ritorno":      {"name": "Ritorno",          "color": "68f0b8", "icon": "s_arrow", "desc": "Un'onda di ritorno attraversa il campo verso il protagonista dopo 0,4s."},
+    "divisione":    {"name": "Divisione",        "color": "ff70c8", "icon": "s_tree",  "desc": "A fine corsa l'attacco si divide in 3 proiettili divergenti."},
+    "risucchio":    {"name": "Risucchio",        "color": "9a58ff", "icon": "s_eye",   "desc": "Attira con forza i nemici nel raggio di 5,5 m verso il centro."}
+  },
+  "mutations": {
+    "mut_passo_veleno": {
+      "name": "Sagoma Tossica",
+      "skill": "shadowstep",
+      "discipline": "pugnali",
+      "essence": "veleno",
+      "behavior": "detonazione",
+      "color": "74ff48",
+      "icon": "skills/shadowstep",
+      "desc": "Lo scatto lascia una sagoma velenosa che esplode in una nube tossica dopo 0,55s."
+    },
+    "mut_danza_vuoto": {
+      "name": "Vortice del Vuoto",
+      "skill": "bladedance",
+      "discipline": "pugnali",
+      "essence": "vuoto",
+      "behavior": "risucchio",
+      "color": "c878ff",
+      "icon": "skills/bladedance",
+      "desc": "La Danza risucchia tutti i nemici nel raggio di 6 m prima di esplodere in tagli incrociati."
+    },
+    "mut_eclissi_ombra": {
+      "name": "Doppia Eclissi",
+      "skill": "eclipse",
+      "discipline": "pugnali",
+      "essence": "ombra",
+      "behavior": "duplicazione",
+      "color": "e088ff",
+      "icon": "skills/eclipse",
+      "desc": "Al termine di Eclissi un'ombra ripete la detonazione finale in una seconda onda d'urto."
+    },
+    "mut_iaido_x": {
+      "name": "Fendente a X d'Ombra",
+      "skill": "kat0",
+      "discipline": "katana",
+      "essence": "ombra",
+      "behavior": "duplicazione",
+      "color": "e6a8ff",
+      "icon": "skills/kat0",
+      "desc": "Dopo il Taglio Iaido, un'ombra ripete lo scatto in senso opposto formando una X luminosa."
+    },
+    "mut_spade_ghiaccio": {
+      "name": "Mille Lame Glaciali",
+      "skill": "kat10",
+      "discipline": "katana",
+      "essence": "ghiaccio",
+      "behavior": "detonazione",
+      "color": "48d8ff",
+      "icon": "skills/kat10",
+      "desc": "Le katane spettrali trafiggono generando cristalli di ghiaccio Hades che si frantumano."
+    },
+    "mut_raffica_catena": {
+      "name": "Raffica Folgorante",
+      "skill": "kat1",
+      "discipline": "katana",
+      "essence": "fulmine",
+      "behavior": "catena",
+      "color": "c070ff",
+      "icon": "skills/kat1",
+      "desc": "Ogni onda lunare libera scariche elettriche concatenando fino a 4 bersagli."
+    },
+    "mut_boom_fulmine": {
+      "name": "Falce della Tempesta",
+      "skill": "fal8",
+      "discipline": "falce",
+      "essence": "fulmine",
+      "behavior": "ritorno",
+      "color": "c858ff",
+      "icon": "skills/fal8",
+      "desc": "Durante il volo la falce scatena fulmini continui ed esplode elettricamente al ritorno."
+    },
+    "mut_vortice_sangue": {
+      "name": "Maelstrom Cremisi",
+      "skill": "fal1",
+      "discipline": "falce",
+      "essence": "sangue",
+      "behavior": "persistenza",
+      "color": "ff4678",
+      "icon": "skills/fal1",
+      "desc": "Il vortice lascia un anello cremisi pulsante e rigenera salute a ogni nemico risucchiato."
+    },
+    "mut_balzo_fuoco": {
+      "name": "Cratere Solare",
+      "skill": "fal2",
+      "discipline": "falce",
+      "essence": "fuoco",
+      "behavior": "persistenza",
+      "color": "ff7828",
+      "icon": "skills/fal2",
+      "desc": "L'atterraggio apre un cratere di fuoco Hades che erutta 3 colonne infuocate."
+    },
+    "mut_fuma_dividi": {
+      "name": "Fuma Tripartito",
+      "skill": "shu0",
+      "discipline": "shuriken",
+      "essence": "ombra",
+      "behavior": "divisione",
+      "color": "ff68e0",
+      "icon": "skills/shu0",
+      "desc": "Alla massima distanza il Fuma si divide in 3 shuriken perforanti con traiettorie divergenti."
+    },
+    "mut_rete_ritorno": {
+      "name": "Rete Costrittrice",
+      "skill": "shu8",
+      "discipline": "shuriken",
+      "essence": "vuoto",
+      "behavior": "risucchio",
+      "color": "d478ff",
+      "icon": "skills/shu8",
+      "desc": "I fili taglienti si stringono verso il centro attirando i nemici e detonando."
+    },
+    "mut_solare_sole": {
+      "name": "Sole Prigioniero",
+      "skill": "mag0",
+      "discipline": "mago",
+      "essence": "fuoco",
+      "behavior": "persistenza",
+      "color": "ff7420",
+      "icon": "skills/mag0",
+      "desc": "Dopo l'esplosione resta un piccolo sole incandescente che attrae i nemici e pulsa fuoco per 3,6s."
+    },
+    "mut_lance_rimbalzo": {
+      "name": "Lance a Rimbalzo",
+      "skill": "mag4",
+      "discipline": "mago",
+      "essence": "ghiaccio",
+      "behavior": "rimbalzo",
+      "color": "60e4ff",
+      "icon": "skills/mag4",
+      "desc": "Le lance glaciali rimbalzano verso bersagli adiacenti erigendo cristalli frammentanti."
+    },
+    "mut_catena_tempesta": {
+      "name": "Giudizio del Fulmine",
+      "skill": "mag7",
+      "discipline": "mago",
+      "essence": "fulmine",
+      "behavior": "duplicazione",
+      "color": "c468ff",
+      "icon": "skills/mag7",
+      "desc": "Ogni bersaglio colpito dalla Tempesta a Catena richiama un pilastro di fulmini dal cielo."
+    }
+  },
+  "synergies": [
+    {
+      "id": "syn_kat_mark",
+      "name": "Sigillo Dimensionale",
+      "discipline": "katana",
+      "skills": ["kat0", "kat9"],
+      "color": "e6a8ff",
+      "desc": "Taglio Iaido marchia i nemici; Croce del Vuoto fa detonare tutti i marchi con tagli a croce extra."
+    },
+    {
+      "id": "syn_fal_exec",
+      "name": "Sentenza dell'Abisso",
+      "discipline": "falce",
+      "skills": ["fal1", "fal9"],
+      "color": "d458ff",
+      "desc": "I nemici risucchiati da Vortice dell'Abisso subiscono una Ghigliottina elettrica potenziata (+55% e fulmini)."
+    },
+    {
+      "id": "syn_shu_web",
+      "name": "Tela Rimbalzante",
+      "discipline": "shuriken",
+      "skills": ["shu8", "shu1"],
+      "color": "ff68d8",
+      "desc": "Rimbalzo Letale rimbalza anche sui fili della Rete Tagliente generando 3 lame extra ad alta velocità."
+    },
+    {
+      "id": "syn_mag_shatter",
+      "name": "Supernova Termica",
+      "discipline": "mago",
+      "skills": ["mag6", "mag0"],
+      "color": "ff9448",
+      "desc": "Esplosione Solare sui nemici congelati da Nova Glaciale li fa esplodere in schegge incandescenti."
+    },
+    {
+      "id": "syn_pug_toxin",
+      "name": "Fendente Virulento",
+      "discipline": "pugnali",
+      "skills": ["venom", "flashcut"],
+      "color": "74ff48",
+      "desc": "Taglio Lampo fa esplodere istantaneamente il Veleno accumulato sui nemici in un'onda tossica."
+    }
+  ],
+  "relics": {
+    "specchio_ordine": {
+      "name": "Specchio dell'Ordine",
+      "rarity": "rara",
+      "color": "c884ff",
+      "icon": "s_hood",
+      "price": 95,
+      "desc": "Ogni terza abilità lanciata viene ripetuta da un'ombra con il 50% di potenza."
+    },
+    "cuore_tempesta": {
+      "name": "Cuore della Tempesta",
+      "rarity": "rara",
+      "color": "a460ff",
+      "icon": "s_excl",
+      "price": 85,
+      "desc": "Una schivata perfetta scatena un fulmine concatenato su fino a 4 nemici vicini."
+    },
+    "lama_affamata": {
+      "name": "Lama Affamata",
+      "rarity": "maledetta",
+      "color": "ff4664",
+      "icon": "s_sword",
+      "price": 75,
+      "desc": "Le uccisioni ravvicinate curano il 6% della salute, ma le pozioni curano il 35% in meno."
+    },
+    "occhio_eclissi": {
+      "name": "Occhio dell'Eclissi",
+      "rarity": "rara",
+      "color": "62d8ff",
+      "icon": "s_eye",
+      "price": 80,
+      "desc": "Rivela e apre subito la Stanza Segreta sulla mappa. Aumenta l'Allerta di +15."
+    },
+    "clessidra_spezzata": {
+      "name": "Clessidra Spezzata",
+      "rarity": "rara",
+      "color": "ffd36a",
+      "icon": "s_star",
+      "price": 90,
+      "desc": "Schivata perfetta rallenta i nemici vicini per 2,5s e riduce i cooldown di 1,2s."
+    },
+    "anello_ritorno": {
+      "name": "Anello del Ritorno",
+      "rarity": "comune",
+      "color": "68f0b8",
+      "icon": "s_ring",
+      "price": 70,
+      "desc": "Ogni 2ª abilità scaglia una lama di ritorno perforante verso il protagonista."
+    },
+    "corona_dannati": {
+      "name": "Corona dei Dannati",
+      "rarity": "maledetta",
+      "color": "ff9a40",
+      "icon": "s_skull",
+      "price": 65,
+      "desc": "I nemici élite hanno +25% vita ma lasciano +65% Frammenti e una sfera cura extra."
+    },
+    "sigillo_riflesso": {
+      "name": "Sigillo del Riflesso",
+      "rarity": "leggendaria",
+      "color": "e4b0ff",
+      "icon": "s_moon",
+      "price": 115,
+      "desc": "Ogni schivata perfetta scaglia un contrattacco d'ombra automatico verso l'attaccante."
+    },
+    "braciere_eclissi": {
+      "name": "Braciere dell'Eclissi",
+      "rarity": "comune",
+      "color": "ff6218",
+      "icon": "s_star",
+      "price": 75,
+      "desc": "Ogni 4° attacco base libera un'esplosione infuocata e carica +12% l'Ultimate."
+    },
+    "pietra_frenesia": {
+      "name": "Pietra della Frenesia",
+      "rarity": "comune",
+      "color": "d468ff",
+      "icon": "s_up",
+      "price": 70,
+      "desc": "La Frenesia sale il 35% più in fretta e la carica Ultimate cresce +25% più rapida."
+    },
+    "velo_sicario": {
+      "name": "Velo del Sicario",
+      "rarity": "rara",
+      "color": "9866ff",
+      "icon": "s_hood",
+      "price": 85,
+      "desc": "Entrando in una stanza o dopo una schivata il prossimo colpo è critico garantito (+35% danno)."
+    },
+    "calice_cenere": {
+      "name": "Calice di Cenere",
+      "rarity": "maledetta",
+      "color": "ff594d",
+      "icon": "s_dot",
+      "price": 80,
+      "desc": "+25% salute massima e +1 carica di schivata, ma subisci +15% danni per i primi 4s in ogni stanza."
+    }
+  },
+  "blessings": {
+    "vitalita":  {"name": "Sangue dell'Ordine", "max": 5, "cost": 35, "desc": "+8% salute massima per grado in ogni spedizione.", "icon": "s_dot", "color": "ff5878"},
+    "maestria":  {"name": "Lama Affinata",      "max": 5, "cost": 40, "desc": "+6% danni abilità e combo per grado.", "icon": "s_sword", "color": "d484ff"},
+    "forgia":    {"name": "Incudine Antica",    "max": 3, "cost": 55, "desc": "Inizi ogni spedizione con +40 Frammenti extra per grado.", "icon": "s_hammer", "color": "ffb850"},
+    "eclissi":   {"name": "Eco dell'Eclissi",   "max": 3, "cost": 60, "desc": "+12% carica Ultimate ottenuta in combattimento per grado.", "icon": "s_moon", "color": "78d8ff"}
+  },
+  "lore_fragments": [
+    {"id": "lore_vael",     "title": "La Città Sopra i Morti", "text": "Vael non fu fondata sulla roccia, ma sulle cripte di tre regni caduti. Quando le campane tacciono, le pietre respirano."},
+    {"id": "lore_ordine",   "title": "L'Ordine Muto",          "text": "Cinque armi, cinque giuramenti di silenzio. Nessuno sopravvisse alla notte dell'Eclissi, tranne una lama senza nome."},
+    {"id": "lore_vhorgast", "title": "Vhorgast il Re Ossario", "text": "Un tempo custode della soglia, ora prigioniero della propria corona. Ogni sigillo infranto o assorbito riscrive la sua carne."},
+    {"id": "lore_forgia",   "title": "La Forgia delle Anime",  "text": "Le tecniche non sono scritte nei libri: si scolpiscono nell'ambra nera delle Catacombe, finché il metallo non ricorda."}
+  ]
+}

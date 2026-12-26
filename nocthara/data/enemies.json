@@ -1,0 +1,441 @@
+{
+ "skeleton": {
+  "n": [
+   "Guardia d'Ossa",
+   "Bone Guard"
+  ],
+  "hp": 46,
+  "dmg": 11,
+  "def": 4,
+  "spd": 3.6,
+  "xp": 6,
+  "r": 0.42,
+  "h": 1.85,
+  "poise": 1,
+  "res": {
+   "poison": 0.4,
+   "bleed": 0.7
+  },
+  "weapon": [
+   "sword",
+   "shield"
+  ],
+  "role": "melee",
+  "sfx": "bone",
+  "atk": [
+   {
+    "a": "atk1",
+    "hit": 0.54,
+    "rng": 2.0,
+    "arc": 110,
+    "m": 1,
+    "cd": 1.4
+   },
+   {
+    "a": "atk2",
+    "hit": 0.74,
+    "rng": 2.2,
+    "arc": 60,
+    "m": 1.6,
+    "cd": 5,
+    "tele": true
+   }
+  ]
+ },
+ "archer": {
+  "n": [
+   "Arciere Esanime",
+   "Lifeless Archer"
+  ],
+  "hp": 32,
+  "dmg": 10,
+  "def": 2,
+  "spd": 3.2,
+  "xp": 7,
+  "r": 0.4,
+  "h": 1.85,
+  "poise": 0.6,
+  "res": {
+   "poison": 0.4,
+   "bleed": 0.7
+  },
+  "weapon": [
+   null,
+   "bow"
+  ],
+  "role": "ranged",
+  "keep": 8,
+  "sfx": "bone",
+  "atk": [
+   {
+    "a": "atk1",
+    "hit": 0.88,
+    "rng": 13,
+    "m": 1,
+    "cd": 2.2,
+    "proj": "arrow",
+    "spd": 17
+   },
+   {
+    "a": "atk2",
+    "hit": 0.3,
+    "rng": 1.8,
+    "arc": 100,
+    "m": 0.7,
+    "cd": 2
+   }
+  ]
+ },
+ "spider": {
+  "n": [
+   "Tessitrice Pallida",
+   "Pale Weaver"
+  ],
+  "hp": 38,
+  "dmg": 8,
+  "def": 2,
+  "spd": 4.4,
+  "xp": 6,
+  "r": 0.6,
+  "h": 0.9,
+  "poise": 0.8,
+  "res": {
+   "poison": 0.9
+  },
+  "role": "swarm",
+  "sfx": "insect",
+  "atk": [
+   {
+    "a": "atk1",
+    "hit": 0.44,
+    "rng": 2.1,
+    "arc": 80,
+    "m": 1,
+    "cd": 1.3,
+    "fx": {
+     "poison": 1
+    }
+   },
+   {
+    "a": "atk2",
+    "hit": 0.6,
+    "rng": 9,
+    "m": 0.8,
+    "cd": 5,
+    "proj": "web",
+    "spd": 11,
+    "fx": {
+     "slow": 0.5
+    }
+   }
+  ]
+ },
+ "corrupted": {
+  "n": [
+   "Discepolo Corrotto",
+   "Corrupted Disciple"
+  ],
+  "hp": 52,
+  "dmg": 14,
+  "def": 4,
+  "spd": 5.4,
+  "xp": 10,
+  "r": 0.42,
+  "h": 1.85,
+  "poise": 1,
+  "weapon": [
+   "dagger2",
+   "dagger2"
+  ],
+  "role": "assassin",
+  "dodge": 0.35,
+  "sfx": "human",
+  "atk": [
+   {
+    "a": "atk1",
+    "hit": 0.36,
+    "rng": 2.0,
+    "arc": 100,
+    "m": 0.9,
+    "cd": 1.0
+   },
+   {
+    "a": "atk2",
+    "hit": 0.42,
+    "rng": 5.5,
+    "arc": 70,
+    "m": 1.5,
+    "cd": 4,
+    "leap": 4.2,
+    "tele": true
+   }
+  ]
+ },
+ "hound": {
+  "n": [
+   "Segugio degli Abissi",
+   "Abyssal Hound"
+  ],
+  "hp": 44,
+  "dmg": 12,
+  "def": 3,
+  "spd": 6.2,
+  "xp": 7,
+  "r": 0.6,
+  "h": 1.2,
+  "poise": 0.8,
+  "res": {
+   "bleed": -0.3
+  },
+  "role": "swarm",
+  "sfx": "beast",
+  "atk": [
+   {
+    "a": "atk1",
+    "hit": 0.4,
+    "rng": 2.2,
+    "arc": 80,
+    "m": 0.9,
+    "cd": 1.2
+   },
+   {
+    "a": "atk2",
+    "hit": 0.86,
+    "rng": 7,
+    "arc": 70,
+    "m": 1.6,
+    "cd": 5,
+    "leap": 6,
+    "tele": true
+   }
+  ]
+ },
+ "knight": {
+  "n": [
+   "Cavaliere Decaduto",
+   "Fallen Knight"
+  ],
+  "hp": 120,
+  "dmg": 19,
+  "def": 14,
+  "spd": 3.0,
+  "xp": 16,
+  "r": 0.55,
+  "h": 2.0,
+  "poise": 3,
+  "res": {
+   "phys": 0.2,
+   "poison": -0.25
+  },
+  "weapon": [
+   "greatsword",
+   null
+  ],
+  "role": "melee",
+  "sfx": "armor",
+  "atk": [
+   {
+    "a": "atk1",
+    "hit": 0.72,
+    "rng": 2.9,
+    "arc": 140,
+    "m": 1,
+    "cd": 2.0
+   },
+   {
+    "a": "atk2",
+    "hit": 0.9,
+    "rng": 3.0,
+    "arc": 60,
+    "m": 1.8,
+    "cd": 6,
+    "tele": true
+   },
+   {
+    "a": "atk3",
+    "hit": 0.54,
+    "rng": 5,
+    "arc": 40,
+    "m": 1.3,
+    "cd": 5,
+    "leap": 3,
+    "tele": true
+   }
+  ]
+ },
+ "mage": {
+  "n": [
+   "Officiante del Vuoto",
+   "Void Officiant"
+  ],
+  "hp": 44,
+  "dmg": 12,
+  "def": 3,
+  "spd": 2.8,
+  "xp": 13,
+  "r": 0.42,
+  "h": 1.95,
+  "poise": 0.7,
+  "res": {
+   "shadow": 0.4,
+   "bleed": -0.2
+  },
+  "weapon": [
+   "staff",
+   null
+  ],
+  "role": "ranged",
+  "keep": 9,
+  "blink": true,
+  "sfx": "mage",
+  "atk": [
+   {
+    "a": "atk1",
+    "hit": 0.52,
+    "rng": 13,
+    "m": 0.9,
+    "cd": 2.0,
+    "proj": "void",
+    "spd": 9,
+    "home": 1.2
+   },
+   {
+    "a": "atk2",
+    "hit": 1.08,
+    "rng": 13,
+    "m": 1.7,
+    "cd": 6,
+    "aoe": 2.6,
+    "tele": true
+   }
+  ]
+ },
+ "specter": {
+  "n": [
+   "Eco Lamentosa",
+   "Wailing Echo"
+  ],
+  "hp": 46,
+  "dmg": 11,
+  "def": 0,
+  "spd": 4.2,
+  "xp": 12,
+  "r": 0.42,
+  "h": 2.0,
+  "poise": 2,
+  "ghost": true,
+  "res": {
+   "phys": 0.3,
+   "poison": 0.6,
+   "bleed": 1.0,
+   "shadow": -0.4
+  },
+  "role": "assassin",
+  "sfx": "ghost",
+  "atk": [
+   {
+    "a": "atk1",
+    "hit": 0.52,
+    "rng": 2.1,
+    "arc": 120,
+    "m": 1,
+    "cd": 1.5,
+    "fx": {
+     "slow": 0.35
+    }
+   },
+   {
+    "a": "atk2",
+    "hit": 0.62,
+    "rng": 6,
+    "arc": 100,
+    "m": 1.4,
+    "cd": 6,
+    "nova": 3.2,
+    "tele": true
+   }
+  ]
+ },
+ "golem": {
+  "n": [
+   "Colosso di Sale",
+   "Salt Colossus"
+  ],
+  "hp": 170,
+  "dmg": 20,
+  "def": 22,
+  "spd": 2.2,
+  "xp": 26,
+  "r": 0.9,
+  "h": 2.5,
+  "poise": 99,
+  "res": {
+   "poison": 0.7,
+   "bleed": 1.0,
+   "phys": 0.1
+  },
+  "role": "melee",
+  "sfx": "stone",
+  "atk": [
+   {
+    "a": "atk1",
+    "hit": 0.8,
+    "rng": 3.4,
+    "arc": 130,
+    "m": 1,
+    "cd": 2.4
+   },
+   {
+    "a": "atk2",
+    "hit": 0.94,
+    "rng": 4.0,
+    "m": 1.7,
+    "cd": 6,
+    "nova": 4.0,
+    "tele": true
+   }
+  ]
+ },
+ "demon": {
+  "n": [
+   "Araldo della Brace",
+   "Ember Herald"
+  ],
+  "hp": 105,
+  "dmg": 15,
+  "def": 9,
+  "spd": 4.4,
+  "xp": 22,
+  "r": 0.6,
+  "h": 2.3,
+  "poise": 3,
+  "res": {
+   "fire": 0.8,
+   "shadow": -0.2
+  },
+  "role": "melee",
+  "sfx": "demon",
+  "atk": [
+   {
+    "a": "atk1",
+    "hit": 0.44,
+    "hit2": 0.72,
+    "rng": 2.7,
+    "arc": 120,
+    "m": 0.8,
+    "cd": 1.7
+   },
+   {
+    "a": "atk2",
+    "hit": 0.88,
+    "rng": 7.5,
+    "m": 1.5,
+    "cd": 6,
+    "proj": "fire",
+    "count": 5,
+    "spd": 10,
+    "tele": true
+   }
+  ]
+ }
+}

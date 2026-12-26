@@ -1,0 +1,31 @@
+{
+"main":[
+{"id":"m1","n":["La prima lama","The First Blade"],"d":["Sconfiggi Vhorgast nelle Catacombe Dimenticate","Defeat Vhorgast in the Forgotten Catacombs"],"k":"boss_king","v":1,"r":{"gold":150,"xp":120,"iron":4}},
+{"id":"m2","n":["Sotto il mare","Beneath the Sea"],"d":["Sconfiggi Maelkor nella Prigione degli Abissi","Defeat Maelkor in the Abyssal Prison"],"k":"boss_jailer","v":1,"r":{"gold":400,"xp":500,"essence":2}},
+{"id":"m3","n":["La voce tace","The Voice Falls Silent"],"d":["Sconfiggi Nyxara nel Santuario delle Ombre","Defeat Nyxara in the Sanctuary of Shadows"],"k":"boss_oracle","v":1,"r":{"gold":900,"xp":1600,"heart":1}},
+{"id":"m4","n":["Oltre l'eclissi","Beyond the Eclipse"],"d":["Completa una spedizione a difficoltà Difficile","Complete an expedition on Hard"],"k":"clear_hard","v":1,"r":{"gold":1500,"essence":5}},
+{"id":"m5","n":["Il fondo dell'Abisso","The Bottom of the Abyss"],"d":["Completa una spedizione a difficoltà Abisso","Complete an expedition on Abyss"],"k":"clear_abyss","v":1,"r":{"gold":8000,"heart":5}}],
+"side":[
+{"id":"s1","n":["Pulizia","Cleansing"],"d":["Elimina 100 nemici","Slay 100 enemies"],"k":"kills","v":100,"r":{"gold":120,"silk":5}},
+{"id":"s2","n":["Scassinatore","Lockbreaker"],"d":["Apri 15 forzieri","Open 15 chests"],"k":"chests","v":15,"r":{"gold":200,"iron":8}},
+{"id":"s3","n":["Cacciatore di élite","Elite Hunter"],"d":["Elimina 20 élite","Slay 20 elites"],"k":"elites","v":20,"r":{"gold":350,"essence":3}},
+{"id":"s4","n":["Muri che parlano","Whispering Walls"],"d":["Scopri 5 stanze segrete","Discover 5 secret rooms"],"k":"secrets","v":5,"r":{"gold":300,"essence":2}},
+{"id":"s5","n":["Mille silenzi","A Thousand Silences"],"d":["Elimina 1000 nemici","Slay 1000 enemies"],"k":"kills","v":1000,"r":{"gold":2000,"heart":2}}],
+"challenge":[
+{"id":"c1","n":["Corsa contro la cera","Against the Wax"],"d":["Completa una spedizione in meno di 6 minuti","Complete an expedition in under 6 minutes"],"k":"fast","v":1,"r":{"gold":500,"essence":2}},
+{"id":"c2","n":["Intoccabile","Untouchable"],"d":["Sconfiggi un boss senza subire danni","Defeat a boss without taking damage"],"k":"flawless","v":1,"r":{"gold":800,"heart":1}},
+{"id":"c3","n":["Un soffio","A Breath Away"],"d":["Esegui 25 schivate perfette","Perform 25 perfect dodges"],"k":"perfect","v":25,"r":{"gold":250,"silk":10}},
+{"id":"c4","n":["Senza sosta","Relentless"],"d":["Raggiungi una serie di 40 colpi","Reach a 40-hit streak"],"k":"streak","v":40,"r":{"gold":300,"iron":10}},
+{"id":"c5","n":["Discesa","Descent"],"d":["Raggiungi il piano 10 della Discesa Infinita","Reach floor 10 of the Endless Descent"],"k":"endless","v":10,"r":{"gold":2500,"heart":2}}],
+"ach":[
+{"id":"a1","n":["Discepolo","Disciple"],"d":["Raggiungi il livello 10","Reach level 10"],"k":"level","v":10,"r":{"gold":300,"essence":2}},
+{"id":"a2","n":["Maestro Muto","Mute Master"],"d":["Raggiungi il livello 25","Reach level 25"],"k":"level","v":25,"r":{"gold":1500,"essence":6}},
+{"id":"a3","n":["Leggenda di Vael","Legend of Vael"],"d":["Raggiungi il livello 50","Reach level 50"],"k":"level","v":50,"r":{"gold":10000,"heart":5}},
+{"id":"a4","n":["Via dell'Ombra","Way of Shadow"],"d":["Spendi 15 punti nel ramo delle Ombre","Spend 15 points in the Shadow branch"],"k":"br0","v":15,"r":{"gold":500,"silk":12}},
+{"id":"a5","n":["Via della Lama","Way of the Blade"],"d":["Spendi 15 punti nel ramo delle Lame","Spend 15 points in the Blade branch"],"k":"br1","v":15,"r":{"gold":500,"iron":12}},
+{"id":"a6","n":["Via del Veleno","Way of Venom"],"d":["Spendi 15 punti nel ramo del Veleno","Spend 15 points in the Venom branch"],"k":"br2","v":15,"r":{"gold":500,"essence":3}},
+{"id":"a7","n":["Collezionista","Collector"],"d":["Trova 5 oggetti leggendari o mitici","Find 5 legendary or mythic items"],"k":"legend","v":5,"r":{"gold":1000,"heart":1}},
+{"id":"a8","n":["Mano ferma","Steady Hand"],"d":["Porta un oggetto a +10","Upgrade an item to +10"],"k":"plus","v":10,"r":{"gold":2000,"heart":1}},
+{"id":"a9","n":["Tossicologo","Toxicologist"],"d":["Elimina 200 nemici con il veleno","Slay 200 enemies with poison"],"k":"poison_kills","v":200,"r":{"gold":800,"essence":3}},
+{"id":"a10","n":["Alle spalle","From Behind"],"d":["Infliggi 300 colpi alle spalle","Land 300 backstabs"],"k":"backstabs","v":300,"r":{"gold":800,"silk":12}}]
+}
