@@ -1,6 +1,8 @@
 extends Run
 ## NOCTHARA — Dungeon vivente (prototipo). Una discesa: forgia, 6-8 stanze a scelta, tre sigilli, Vhorgast.
 ## Tiene le ottimizzazioni di Orda V14: riserva di nemici, preriscaldamento degli effetti, pochi attacchi per volta, danni sommati.
+const Discipline := preload("res://scripts/vivo/disciplina.gd")
+const Viandante := preload("res://scripts/vivo/viandante.gd")
 const Pianta := preload("res://scripts/vivo/pianta.gd")
 const Tecniche := preload("res://scripts/vivo/tecniche.gd")
 const Eventi := preload("res://scripts/vivo/eventi.gd")
@@ -60,6 +62,9 @@ var carico := {}
 var trappole := []
 var vene := []
 var coda := []
+var disciplina := "lame"
+var mutazioni := {}
+var eco_muta := -9.0
 
 func build() -> void:
 	rng_v.seed = hash(int(cfg.seed) * 31 + 7)
@@ -82,7 +87,7 @@ func build() -> void:
 			porte[Vector2i(c, r.id)] = g
 	for c in range(layout.tronchi, layout.cors.size()):
 		sbarrati[c] = c % 2 == 0
-	player = Player.new()
+	player = Viandante.new()
 	add_child(player)
 	player.procs = Eventi.new(player)
 	player.procs.rebuild()
@@ -150,6 +155,8 @@ func folla(r: int) -> String:
 
 func assets() -> Array:
 	var o := super()
+	for arma in ["bow", "staff", "arrow"]:
+		o.append("res://assets/weapons/%s.glb" % arma)
 	for k in ["spider", "hound", "corrupted", "knight"]:
 		o.append("res://assets/chars/%s.glb" % k)
 	return o
@@ -158,6 +165,10 @@ func _ospiti() -> Array:
 	return ["hound", "corrupted", "knight"].filter(func(k): return layout.rooms.any(func(r): return r.amb.has("gente") and r.amb.gente.has(k)))
 func warm() -> void:
 	super()
+	for arma in ["bow", "staff"]:
+		var w := Mats.weapon(arma)
+		_warm.add_child(w)
+		w.global_position = player.global_position + Vector3(1, 1, -2)
 	for k in ["spider", "boss_king"] + _ospiti():
 		var r := Rig.make(k)
 		_warm.add_child(r)
@@ -199,7 +210,7 @@ func prepare_pool() -> void:
 	for k in ["skeleton", "archer", "spider", "golem"] + _ospiti():
 		for a in ["alert", "attack", "death"]:
 			Audio._get_stream("%s_%s" % [DB.enemies[k].sfx, a])
-	for s in ["hit_bone", "hit_stone", "hit_flesh", "hit_metal", "swing", "crit", "bow", "dodge", "perfect", "smoke", "teleport", "ult", "hurt", "blast", "throw", "shrine", "clear", "gate"]:
+	for s in ["hit_bone", "hit_stone", "hit_flesh", "hit_metal", "swing", "crit", "bow", "cast", "dodge", "perfect", "smoke", "teleport", "ult", "hurt", "blast", "throw", "shrine", "clear", "gate"]:
 		Audio._get_stream(s)
 	await VFX.preload_orda_particles(player.center())
 	VFX.pri = 3
@@ -420,9 +431,21 @@ func begin_trial() -> void:
 		Game.open("scelta", {"titolo": "Il dungeon è vivo", "sotto": "Trova i tre sigilli, decidi quale Re affrontare, poi sconfiggilo.", "carte": [
 			{"t": "Crea la tua tecnica", "r": "Parti con una sola forma. Nelle stanze trovi un'essenza e poi un comportamento: insieme diventano una super skill.", "i": "s_hammer", "c": "ffb050"},
 			{"t": "Occhio al Custode", "r": "Ogni tua mossa alza l'allerta: più sale, più il dungeon è pericoloso. Attento alle trappole a terra.", "i": "s_excl", "c": "ff594d"},
-			{"t": "Costruisci il Re", "r": "Spezzi un sigillo: il Re perde un potere, ma tu paghi. Lo assorbi: rubi il potere, ma lui cambia forma.", "i": "s_eye", "c": "b48cff"}], "bottone": "Scendi", "cb": func(_i): _primo()})
+			{"t": "Costruisci il Re", "r": "Spezzi un sigillo: il Re perde un potere, ma tu paghi. Lo assorbi: rubi il potere, ma lui cambia forma.", "i": "s_eye", "c": "b48cff"}], "bottone": "Scendi", "cb": func(_i): _scegli_disciplina()})
 	else:
-		_primo()
+		_scegli_disciplina()
+
+func _scegli_disciplina() -> void:
+	var ids := Discipline.STILI.keys()
+	var carte := []
+	for id in ids:
+		var st: Dictionary = Discipline.STILI[id]
+		carte.append({"t": st.n, "r": st.r, "i": st.i, "c": st.c, "b": "Impugna"})
+	Game.open("scelta", {"titolo": "Scegli la tua disciplina", "sotto": "Un solo guerriero, tre stili. L’arma resta con te fino al Re.", "carte": carte, "cb": func(i):
+		disciplina = ids[i]
+		(player as Viandante).scegli(disciplina)
+		storia.append(Discipline.STILI[disciplina].n)
+		_primo()})
 
 ## Si parte con attacco, schivata e una sola forma
 func _primo() -> void:
@@ -444,8 +467,8 @@ func _nata(i: int) -> void:
 	VFX.fx("frenzy", player.global_position)
 	VFX.ring(player.global_position, 6, forgia.colore(i), 0.8)
 	var t: Dictionary = forgia.T[i]
-	var F: Dictionary = forgia.FORME[t.f]
-	coda.append(func(): Game.open("scelta", {"titolo": forgia.nome(i), "sotto": "Hai creato una super skill: +35% di danni e raggio più ampio.", "carte": [
+	var F: Dictionary = forgia.forma(t.f)
+	coda.append(func(): Game.open("scelta", {"titolo": forgia.nome(i), "sotto": "La tecnica è completa: ora ha una firma elementale, oltre al comportamento scelto.", "carte": [
 		{"t": F.n, "r": F.d, "i": F.i, "c": F.c},
 		{"t": forgia.ESSENZE[t.e].n, "r": _alto(forgia.ESSENZE[t.e].d) + ".", "i": forgia.ESSENZE[t.e].i, "c": forgia.ESSENZE[t.e].c},
 		{"t": forgia.COMP[t.c].n, "r": _alto(forgia.COMP[t.c].d) + ".", "i": forgia.COMP[t.c].i, "c": forgia.COMP[t.c].c}], "bottone": "Provala", "cb": func(_i): pass}))
@@ -691,9 +714,9 @@ func _titolo(o: Array) -> String:
 		"f":
 			return "Scegli la tua seconda tecnica"
 		"e":
-			return "Scegli un'essenza per %s" % forgia.FORME[forgia.T[o[0].i].f].n
+			return "Scegli un'essenza per %s" % forgia.forma(forgia.T[o[0].i].f).n
 		"c":
-			return "Scegli un comportamento per %s" % forgia.FORME[forgia.T[o[0].i].f].n
+			return "Scegli un comportamento per %s" % forgia.forma(forgia.T[o[0].i].f).n
 	return "Scegli un potenziamento"
 
 # ---------------------------------------------------------------- sigilli: la build e il boss si decidono insieme
@@ -743,6 +766,7 @@ func _trasferisci() -> void:
 	var q: Dictionary = _mischia(L)[0]
 	var s: Dictionary = state[q.id]
 	carico[q.sigillo] = int(carico.get(q.sigillo, 0)) + 1
+	mutazioni[q.id] = "energia"
 	for i in 2:
 		s.da.push_front({"k": "skeleton", "e": "swift" if i == 0 else ""})
 	s.quanti += 2
@@ -790,11 +814,14 @@ func _poteri() -> void:
 
 ## Il dungeon risponde. Spezzare lo fa crollare (meno premi), assorbire lo rende piu' feroce.
 func _muta(scelta: String) -> void:
+	eco_muta = stat.t
 	var mosse := false
 	for c in range(layout.tronchi, layout.cors.size()):
 		if state[layout.cors[c].a].crollata or state[layout.cors[c].b].crollata:
 			continue
 		sbarrati[c] = not sbarrati[c]
+		mutazioni[layout.cors[c].a] = "passaggio"
+		mutazioni[layout.cors[c].b] = "passaggio"
 		mosse = true
 	if mosse:
 		avviso("Le mura si spostano: alcune scorciatoie si aprono, altre si chiudono")
@@ -805,6 +832,7 @@ func _muta(scelta: String) -> void:
 			if layout.foglia(r):
 				_dormi(r)
 				state[r].crollata = true
+				mutazioni[r] = "crollo"
 				state[r].cleared = true
 				for c in layout.rooms[r].doors:
 					sbarrati[c] = true
@@ -825,6 +853,7 @@ func _muta(scelta: String) -> void:
 			s.da.append({"k": "skeleton", "e": "swift"})
 			s.quanti = int(s.quanti) + 1
 		s.doppio = true
+		mutazioni[r] = "corruzione"
 		s.pezzi += 1
 		storia.append("%s si è indurita" % layout.rooms[r].nome)
 		avviso("%s si indurisce: più pericolo, un pezzo in più" % layout.rooms[r].nome)
@@ -834,6 +863,7 @@ func _muta(scelta: String) -> void:
 		var r: int = _mischia(libere)[0]
 		var s: Dictionary = state[r]
 		s.risorta = true
+		mutazioni[r] = "risveglio"
 		s.cleared = false
 		s.sveglia = false
 		for i in 6:

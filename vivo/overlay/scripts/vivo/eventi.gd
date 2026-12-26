@@ -10,5 +10,10 @@ func fire(ev: String, c := {}) -> void:
 	for x: String in c.get("via", []):
 		if x.begins_with("tec"):
 			r.forgia.colpo(int(x.substr(3)), c.e)
+		elif x.begins_with("vial_"):
+			var ultimo: int = int(x.substr(5))
+			if ultimo > int(r.get_meta("ultimo_vial", 0)):
+				r.set_meta("ultimo_vial", ultimo)
+				r.vial(c.e.global_position)
 		elif x.begins_with("ess_") and x.length() > 4 and not c.e.dead:
 			r.forgia.essenza(c.e, x.substr(4), {"saette": 3, "ombre": 4, "cura": 4}, 0.5)

@@ -76,6 +76,8 @@ func righe(c: int, r: int) -> Array:
 	if s.cleared:
 		return [["Già liberata", CHIARO]]
 	var o := [["%s  ·  %d nemici" % [run.TIPI[T].n, int(s.quanti)], [CHIARO, CHIARO, Color("ffb070"), PERICOLO][run.TIPI[T].s]], [run.folla(r), CHIARO]]
+	if run.mutazioni.has(r):
+		o.append([{"corruzione": "MUTATA: più pericolo, premio extra", "risveglio": "RISORTA: i morti sono tornati", "energia": "POTENZIATA DAL SIGILLO", "passaggio": "PASSAGGIO MUTATO"}.get(run.mutazioni[r], "DUNGEON MUTATO"), PERICOLO])
 	if T == "sigillo":
 		var id: String = run.layout.rooms[r].sigillo
 		o.append([{"lama": "Decide veleno e attacchi ad area del Re", "ossa": "Decide se il Re evoca i morti", "corona": "Decide vita e armatura del Re"}[id], ORO])
@@ -192,6 +194,10 @@ func _mappa() -> void:
 			continue
 		var T: Dictionary = run.TIPI[r.tipo]
 		var fatta: bool = s.cleared and not r.tipo in ["forgia", "fonte"]
+		if run.mutazioni.has(r.id):
+			var col := Color("65e6ed") if run.mutazioni[r.id] == "passaggio" else PERICOLO
+			var pulse := clampf(1.0 - (run.stat.t - run.eco_muta) / 5.0, 0.0, 1.0)
+			draw_arc(q, 22 + 5 * pulse, 0, TAU, 28, col, 3 + 2 * pulse, true)
 		draw_circle(q, 17, Color(0.08, 0.05, 0.13))
 		icona("s_x" if s.crollata else ("s_check" if fatta else T.i), q, 25, Color(0.5, 0.48, 0.58) if fatta else Color(T.c))
 	var me: Vector2 = P.call(run.player.global_position)
@@ -203,6 +209,8 @@ func _tecniche() -> void:
 	var F = run.forgia
 	var sf := TouchPad.safe()
 	var o := Vector2(40 + sf.x, 205 + sf.y)
+	var st: Dictionary = run.Discipline.STILI[run.disciplina]
+	testo(o + Vector2(0, -8), st.n, 20, Color(st.c), 0, 316)
 	for i in F.T.size():
 		var t: Dictionary = F.T[i]
 		var c: Color = F.colore(i)
@@ -341,7 +349,7 @@ func _suggerisci() -> void:
 			for i in run.forgia.T.size():
 				if p.cds.has("tec%d" % i):
 					continue
-				var f: Dictionary = run.forgia.FORME[run.forgia.T[i].f]
+				var f: Dictionary = run.forgia.forma(run.forgia.T[i].f)
 				if run.forgia.vicini(p.global_position, minf(f.rng, 6.0)).size() >= (1 if run.boss else 3):
 					consiglio = "skill%d" % (i + 1)
 					break

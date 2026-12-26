@@ -1,15 +1,18 @@
-# NOCTHARA — Dungeon vivente (prototipo 3)
+# NOCTHARA — Dungeon vivente (prototipo 4)
 
 Terzo strato sopra `game/` (campagna) e `orda/overlay/` (ottimizzazioni e grafica fino alla V14), che restano intatti.
 
     python3 vivo/prepare.py                 # crea vivo-build/
     godot --headless --path vivo-build --import
-    godot --headless --path vivo-build --export-debug Android build/Nocthara-Vivo-03.apk
+    godot --headless --path vivo-build --export-debug Android build/Nocthara-Vivo-04.apk
 
 App separata: `com.nocthara.vivo01`, "NOCTHARA Vivo". Nessun salvataggio tra una discesa e l'altra.
 
+## Prototipo 4 — tre discipline
+Una scelta a inizio discesa, nessun tasto nuovo. Lame: combo originale. Arco: tiri a distanza, ogni terzo perforante. Magia: glifi ad area ritardati. Ogni disciplina riusa il protagonista e i modelli delle armi esistenti; le animazioni di tiro e incanto sono provvisorie (gesti già presenti nel rig). Le 4 forme hanno varianti per arma: arco (scatto con raffica, ventaglio di frecce, pioggia a più colpi, raffica radiale); magia (varco, sfere, glifo ritardato, campo fisso pulsante). Sono 12 forme riconoscibili in totale. Completare una tecnica aggiunge anche la firma dell'essenza: nube, tagli incrociati, croce di saette o attrazione sanguigna. Le firme partono solo al primo bersaglio del lancio, con limiti espliciti ai bersagli/effetti. Le stanze mutate hanno un indicatore sulla minimappa e sul cartello della porta. Nessuna modifica a `game/` o `orda/`.
+
 ## Una discesa
-Scelta della prima forma → 6, 7 o 8 stanze (3 sono sigilli) in qualunque ordine → Trono di Vhorgast, chiuso finché i sigilli non sono decisi.
+Scelta della disciplina → scelta della prima forma → 6, 7 o 8 stanze (3 sono sigilli) in qualunque ordine → Trono di Vhorgast, chiuso finché i sigilli non sono decisi.
 
 | Stanza | Nemici | Regole |
 |---|---|---|
@@ -21,7 +24,7 @@ Scelta della prima forma → 6, 7 o 8 stanze (3 sono sigilli) in qualunque ordin
 
 ## Tecniche (`tecniche.gd`, `arti.gd`, `eventi.gd`)
 Si parte con attacco, schivata e una sola **forma** (Scatto, Pugnali, Esplosione, Danza). Poi arriva un'**essenza** (Veleno, Ombra, Fulmine, Sangue) e un **comportamento** (Inseguimento, Duplicazione, Detonazione, Persistenza; raro: Reazione a catena). Completa, la tecnica prende un nome suo, +35% danni e +15% raggio. La seconda tecnica arriva completando la prima, o al più tardi dopo il secondo sigillo. Due essenze diverse sullo stesso nemico entro 5 secondi provocano una reazione. Con tutto completo si trovano potenziamenti. Nella Forgia si scambiano essenze e comportamenti. Niente energia: solo ricarica, accorciata dai colpi base.
-I gesti riusano le animazioni del protagonista; cambiano colori, scie, effetti e suoni.
+I gesti riusano le animazioni del protagonista, ma cambiano anche geometria dei colpi, tempi e posizione delle aree. Il bilanciamento delle armi e la resa visiva devono essere verificati sul dispositivo reale.
 
 ## Sigilli e Re (`SIGILLI` in `vivo.gd`, `re.gd`)
 | Sigillo | Potere del Re | Se assorbito per ultimo |
@@ -51,3 +54,5 @@ Riusati da Orda: riserva di nemici (circa 45), preriscaldamento degli effetti, a
 ## Equilibrio
 `VITA_RE`, `DANNO_RE`, `VITA_NEMICI`, `DANNO_NEMICI`, `QUANTI` in cima a `overlay/vivo.gd`; `k` e `cd` delle forme in `tecniche.gd`.
 Ultima misura (giocatore automatico, 18 semi, `--schiva=0.7`): spezzando 9 vittorie su 18, assorbendo 8 su 18.
+
+Prova V4 (contratto dati e compilazione, non gameplay): `godot --headless --path CARTELLA res://tools/contratto_v4.tscn -- --map --dev` con build `--prove`. Per provare il combattimento aggiungere `--disciplina=lame|arco|magia` al giocatore automatico già esistente.

@@ -39,13 +39,13 @@ func orda_start() -> void:'''),
     ],
     "project.godot": [
         ('config/name="NOCTHARA V14"', 'config/name="NOCTHARA Vivo"'),
-        ('config/version="1.4.1-orda.14"', 'config/version="1.4.1-vivo.3"'),
+        ('config/version="1.4.1-orda.14"', 'config/version="1.4.1-vivo.4"'),
         ('"NoctharaV014"', '"NoctharaVivo01"'),
     ],
     "export_presets.cfg": [
-        ("Nocthara-Orda-v14.apk", "Nocthara-Vivo-03.apk"),
-        ("version/code=19", "version/code=3"),
-        ('version/name="1.4.1-orda.14"', 'version/name="1.4.1-vivo.3"'),
+        ("Nocthara-Orda-v14.apk", "Nocthara-Vivo-04.apk"),
+        ("version/code=19", "version/code=4"),
+        ('version/name="1.4.1-orda.14"', 'version/name="1.4.1-vivo.4"'),
         ('"com.nocthara.v014"', '"com.nocthara.vivo01"'),
         ('package/name="NOCTHARA V14"', 'package/name="NOCTHARA Vivo"'),
     ],
@@ -67,5 +67,7 @@ for f in dst.glob("assets/**/*.png.import"):
         f.write_text(re.sub(r"process/size_limit=\d+", f"process/size_limit={n}", s), encoding="utf8")
 if "--prove" in sys.argv:
     (dst / "tools").mkdir(exist_ok=True)
-    shutil.copy(root / "vivo/prove/dev.gd", dst / "tools/dev.gd")
+    for f in (root / "vivo/prove").glob("*"):
+        if f.suffix in (".gd", ".tscn"):
+            shutil.copy(f, dst / "tools" / f.name)
 print(dst)

@@ -14,7 +14,7 @@ func val(id: String) -> Dictionary:
 	var F = run.forgia
 	if i >= F.T.size():
 		return {"mult": 0.0, "dur": 0.0, "hits": 1, "count": 1, "cost": 0, "cd": 1.0, "rad": 2.0, "rng": 6.0}
-	var f: Dictionary = F.FORME[F.T[i].f]
+	var f: Dictionary = F.forma(F.T[i].f)
 	return {"mult": f.k * F.potenza(i), "dur": 0.0, "hits": 1, "count": 5, "cost": 0, "cd": F.attesa(i), "rad": F.raggio(i), "rng": f.rng}
 
 func _tec0(v: Dictionary, d: Vector3, pos: Vector3, _dir: Vector3) -> bool:
@@ -29,8 +29,9 @@ func _gesto(i: int, v: Dictionary, d: Vector3, pos: Vector3) -> bool:
 	var t: Dictionary = F.T[i]
 	var c: Color = F.colore(i)
 	F.inizia(i)
-	for tr in p.trails:
-		tr.go(0.6)
+	if run.disciplina == "lame":
+		for tr in p.trails:
+			tr.go(0.6)
 	var bis: bool = t.c == "duplica"
 	var resta: bool = t.c == "persiste"
 	match t.f:
@@ -50,6 +51,10 @@ func _gesto(i: int, v: Dictionary, d: Vector3, pos: Vector3) -> bool:
 				VFX.pri = 1
 				VFX.shake(0.2)
 				taglio(i, da, a, v)
+				if run.disciplina == "arco":
+					lame(i, p.center(), -d, v, 0.45)
+				elif run.disciplina == "magia":
+					F.dopo(0.28, func(): bomba(i, da, v, 0.45))
 				if resta:
 					F.terreno(i, [da.lerp(a, 0.15), da.lerp(a, 0.55), a])
 				if bis:
@@ -57,7 +62,8 @@ func _gesto(i: int, v: Dictionary, d: Vector3, pos: Vector3) -> bool:
 		"pugnali":
 			p.start({"a": "knives", "dir": d, "walk": 0.8, "spd": 1.7, "can": 0.24, "ev": [[0.15, func():
 				lame(i, p.center() + d * 0.4, d, v)
-				VFX.at(2, VFX.fx.bind("knives", p.global_position + d * 0.5, d))
+				if run.disciplina == "lame":
+					VFX.at(2, VFX.fx.bind("knives", p.global_position + d * 0.5, d))
 				if resta:
 					var e := p.nearest(p.global_position, v.rng, d, 70)
 					var q: Vector3 = run.ray_floor(p.global_position, d, p.flat_to(e.global_position).length() if e else 5.0)
@@ -68,14 +74,15 @@ func _gesto(i: int, v: Dictionary, d: Vector3, pos: Vector3) -> bool:
 			var q: Vector3 = p.global_position + p.flat_to(pos).limit_length(v.rng)
 			var dq := p.flat_to(q)
 			p.start({"a": "smoke", "dir": dq.normalized() if dq.length() > 0.1 else d, "walk": 0.7, "spd": 1.9, "can": 0.26, "ev": [[0.18, func():
-				bomba(i, q, v)
+				esplodi(i, q, v)
 				if resta:
 					F.terreno(i, [q])
 				if bis:
-					F.dopo(0.45, func(): F.inizia_eco(i); bomba(i, q, v, 0.6))]]})
+					F.dopo(0.45, func(): F.inizia_eco(i); esplodi(i, q, v, 0.6))]]})
 		"danza":
 			p.start({"a": "bladedance", "full": true, "walk": 0.95, "spd": 1.25, "ca": 0.14, "can": 0.3, "dur": 0.9})
-			VFX.at(2, VFX.fx.bind("dance", p.global_position))
+			if run.disciplina == "lame":
+				VFX.at(2, VFX.fx.bind("dance", p.global_position))
 			vortice(i, v)
 			if resta:
 				F.terreno(i, [p.global_position])
@@ -101,9 +108,37 @@ func taglio(i: int, a: Vector3, b: Vector3, v: Dictionary, k := 1.0) -> void:
 		x.smash()
 
 func lame(i: int, q: Vector3, d: Vector3, v: Dictionary, k := 1.0) -> void:
-	Audio.play("throw", q)
+	var stile: String = run.disciplina
+	Audio.play("bow" if stile == "arco" else ("cast" if stile == "magia" else "throw"), q)
+	if stile == "magia":
+		for j in 3:
+			Projectile.fire(p, q, d.rotated(Vector3.UP, (j - 1) * 0.2), {"kind": "void", "spd": 14.0, "life": v.rng / 14.0, "mult": v.mult * k * 1.4, "pierce": true, "r": 0.6, "size": 1.35, "col": run.forgia.colore(i), "src": "tecnica", "d": 1, "via": ["tec%d" % i]})
+		return
+	if stile == "arco":
+		for j in 5:
+			Projectile.fire(p, q, d.rotated(Vector3.UP, (j - 2) * 0.2), {"kind": "arrow", "spd": 27.0, "life": v.rng / 27.0, "mult": v.mult * k, "pierce": true, "r": v.rad, "col": run.forgia.colore(i), "src": "tecnica", "d": 1, "via": ["tec%d" % i]})
+		return
 	for j in 5:
 		Projectile.fire(p, q, d.rotated(Vector3.UP, (j - 2) * 0.15), {"kind": "blade", "spd": 23, "life": v.rng / 23.0, "mult": v.mult * k, "pierce": true, "r": v.rad, "col": run.forgia.colore(i), "src": "tecnica", "d": 1, "via": ["tec%d" % i]})
+
+func esplodi(i: int, q: Vector3, v: Dictionary, k := 1.0) -> void:
+	var F = run.forgia
+	if run.disciplina == "arco":
+		VFX.ring(q, v.rad, F.colore(i), 0.9)
+		for j in 3:
+			F.dopo(0.12 + j * 0.28, func():
+				for a in 4:
+					var at: Vector3 = q + Vector3.FORWARD.rotated(Vector3.UP, a * TAU / 4.0 + j * 0.6) * v.rad * 0.65
+					VFX.beam(at + Vector3.UP * 4.0, at + Vector3.UP * 0.15, 0.12, F.colore(i), 0.18)
+				for e in F.vicini(q, v.rad):
+					if not run.layout.muro(q, e.global_position):
+						p.deal(e, v.mult * k * 0.42, _o(i)))
+	elif run.disciplina == "magia":
+		VFX.field(q, v.rad, Color(F.colore(i), 0.4), 0.65)
+		VFX.ring(q, v.rad, F.colore(i), 0.65)
+		F.dopo(0.6, func(): bomba(i, q, v, k * 1.2))
+	else:
+		bomba(i, q, v, k)
 
 func bomba(i: int, q: Vector3, v: Dictionary, k := 1.0) -> void:
 	var c: Color = run.forgia.colore(i)
@@ -112,6 +147,24 @@ func bomba(i: int, q: Vector3, v: Dictionary, k := 1.0) -> void:
 	VFX.shake(0.25)
 
 func vortice(i: int, v: Dictionary, k := 1.0) -> void:
+	var F = run.forgia
+	if run.disciplina == "arco":
+		VFX.ring(p.global_position, 2.2, F.colore(i), 0.25)
+		Audio.play("bow", p.global_position)
+		for j in 8:
+			var d := Vector3.FORWARD.rotated(Vector3.UP, TAU * j / 8.0)
+			Projectile.fire(p, p.center() + d * 0.4, d, {"kind": "arrow", "spd": 24.0, "life": 0.35, "mult": v.mult * k * 2.0, "pierce": true, "r": 0.45, "col": F.colore(i), "src": "tecnica", "d": 1, "via": ["tec%d" % i]})
+		return
+	if run.disciplina == "magia":
+		var q := p.global_position
+		VFX.field(q, v.rad, Color(F.colore(i), 0.4), 1.3)
+		for j in 5:
+			F.dopo(0.1 + j * 0.24, func():
+				VFX.ring(q, v.rad, F.colore(i), 0.22)
+				for e in F.vicini(q, v.rad):
+					if not run.layout.muro(q, e.global_position):
+						p.deal(e, v.mult * k, _o(i)))
+		return
 	for tr in p.trails:
 		tr.go(0.75)
 	whirl({"n": 5, "every": 0.13, "r": v.rad, "mult": v.mult * k, "pull": false, "o": _o(i), "c": run.forgia.colore(i)})

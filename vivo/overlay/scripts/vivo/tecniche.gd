@@ -7,10 +7,10 @@ const FORME := {
 	"esplosione": {"n": "Esplosione", "d": "Lanci una carica che scoppia e respinge tutto il gruppo.", "i": "skills/smoke", "c": "ff9ad8", "aim": "ground", "rng": 7.0, "rad": 3.1, "cd": 4.6, "k": 2.3},
 	"danza": {"n": "Danza", "d": "Un vortice di 5 fendenti tutto intorno a te, mentre ti muovi.", "i": "skills/bladedance", "c": "d9baff", "aim": "self", "rng": 3.2, "rad": 3.2, "cd": 5.4, "k": 0.85}}
 const ESSENZE := {
-	"veleno": {"n": "Veleno", "di": "del Veleno", "d": "avvelena chi colpisce: danni che continuano nel tempo", "i": "skills/v_cloud", "c": "66e05a"},
-	"ombra": {"n": "Ombra", "di": "d'Ombra", "d": "un tuo riflesso colpisce una seconda volta", "i": "skills/clone", "c": "8a5cff"},
-	"fulmine": {"n": "Fulmine", "di": "della Folgore", "d": "stordisce e salta sui nemici vicini", "i": "skills/b_crit", "c": "62d8ff"},
-	"sangue": {"n": "Sangue", "di": "di Sangue", "d": "fa sanguinare e ti ridà un po' di vita", "i": "skills/b_bleed", "c": "ff5566"}}
+	"veleno": {"n": "Veleno", "di": "del Veleno", "d": "avvelena chi colpisce; a tecnica completa lascia una nube", "i": "skills/v_cloud", "c": "66e05a"},
+	"ombra": {"n": "Ombra", "di": "d'Ombra", "d": "un riflesso colpisce; a tecnica completa lascia un taglio incrociato", "i": "skills/clone", "c": "8a5cff"},
+	"fulmine": {"n": "Fulmine", "di": "della Folgore", "d": "stordisce e salta sui nemici; a tecnica completa genera una croce di saette", "i": "skills/b_crit", "c": "62d8ff"},
+	"sangue": {"n": "Sangue", "di": "di Sangue", "d": "fa sanguinare e ti cura; a tecnica completa attira i nemici vicini", "i": "skills/b_bleed", "c": "ff5566"}}
 const COMP := {
 	"insegue": {"n": "Inseguimento", "s": "Caccia", "d": "dai nemici colpiti partono lame che inseguono gli altri", "i": "skills/s_keen", "c": "ffd36a"},
 	"duplica": {"n": "Duplicazione", "s": "Eco", "d": "un attimo dopo la tecnica si ripete da sola", "i": "skills/b_twin", "c": "9fd8ff"},
@@ -20,6 +20,8 @@ const COMP := {
 ## Due essenze diverse sullo stesso nemico entro 5 secondi
 const REAZIONI := {"fulmine+veleno": "Tossina instabile", "ombra+veleno": "Peste nera", "sangue+veleno": "Sangue marcio", "fulmine+ombra": "Tempesta oscura", "fulmine+sangue": "Cuore in tumulto", "ombra+sangue": "Patto di sangue"}
 const PEZZI := {"f": ["Forma", FORME], "e": ["Essenza", ESSENZE], "c": ["Comportamento", COMP]}
+
+const Discipline := preload("res://scripts/vivo/disciplina.gd")
 
 var run: Run
 var T := []  ## al massimo due: {f, e, c, k, cd, usi, colpiti, lampo}
@@ -36,16 +38,19 @@ func aggiungi(forma: String) -> void:
 	aggiorna()
 func completa(i: int) -> bool:
 	return i < T.size() and T[i].e != "" and T[i].c != ""
+func forma(id: String) -> Dictionary:
+	return Discipline.forma(run.disciplina, id, FORME[id])
+
 func nome(i: int) -> String:
 	var t: Dictionary = T[i]
 	if completa(i):
-		return "%s %s" % [COMP[t.c].s, ESSENZE[t.e].di]
-	return FORME[t.f].n + (" " + ESSENZE[t.e].di if t.e != "" else "") + (" + " + COMP[t.c].n if t.c != "" else "")
+		return "%s %s" % [forma(t.f).n, ESSENZE[t.e].di]
+	return forma(t.f).n + (" " + ESSENZE[t.e].di if t.e != "" else "") + (" + " + COMP[t.c].n if t.c != "" else "")
 func colore(i: int) -> Color:
 	return Color(ESSENZE[T[i].e].c if T[i].e != "" else FORME[T[i].f].c)
 func frase(i: int) -> String:
 	var t: Dictionary = T[i]
-	var s: String = FORME[t.f].d
+	var s: String = forma(t.f).d
 	if t.e != "":
 		s += " %s: %s." % [ESSENZE[t.e].n, ESSENZE[t.e].d]
 	if t.c != "":
@@ -99,7 +104,7 @@ const DOPO := {"src": "proc", "type": "shadow", "d": 1, "via": ["forgia"], "nocr
 func inizia(i: int) -> void:
 	T[i].usi += 1
 	T[i].lampo = run.stat.t
-	lancio[i] = {"visti": {}, "saette": 0, "ombre": 0, "cura": 0, "detona": 0, "insegue": false, "reaz": 0}
+	lancio[i] = {"visti": {}, "saette": 0, "ombre": 0, "cura": 0, "detona": 0, "insegue": false, "reaz": 0, "firma": false}
 	if completa(i):
 		var p := run.player
 		VFX.ring(p.global_position, 2.6, colore(i), 0.35)
@@ -129,6 +134,9 @@ func colpo(i: int, e: Enemy) -> void:
 	if t.e != "":
 		segna(e, t.e, L, k)
 		essenza(e, t.e, L, k)
+	if completa(i) and not L.firma:
+		L.firma = true
+		firma(i, e, q, k)
 	match t.c:
 		"insegue":
 			if not L.insegue:
@@ -145,6 +153,50 @@ func colpo(i: int, e: Enemy) -> void:
 			e.set_meta("catena", [i, run.stat.t + 6.0])
 	if e.dead:
 		morto(e)
+
+## Una firma elementale per lancio: effetti diversi, non un semplice cambio colore.
+func firma(i: int, e: Enemy, q: Vector3, k: float) -> void:
+	var c := colore(i)
+	match T[i].e:
+		"veleno":
+			# Nube che resta nell'area: due pulsazioni, anche quando ti allontani.
+			VFX.field(q, 2.6, Color(c, 0.4), 2.1)
+			run.player.skills.fields.append({"pos": q, "r": 2.6, "t": 2.05, "tick": 0.65, "every": 0.7, "fn": func(_f):
+				VFX.burst("poison", q + Vector3.UP * 0.4, Vector3.UP, c, 0.8)
+				for x in vicini(q, 2.6):
+					if not run.layout.muro(q, x.global_position):
+						run.player.poison(x, 1)})
+		"ombra":
+			# Il riflesso torna sul punto del primo impatto con un taglio incrociato.
+			VFX.ghost(run.player.rig, c, 0.38)
+			dopo(0.35, func():
+				VFX.slash(q + Vector3.UP * 0.8, 0.7, 2.5, 180, 0.4, false, c, 0.3)
+				VFX.slash(q + Vector3.UP * 0.8, 2.3, 2.5, 180, -0.4, true, c, 0.3)
+				for x in vicini(q, 2.5):
+					if not run.layout.muro(q, x.global_position):
+						run.player.deal(x, 0.55 * k, DOPO.duplicate()))
+		"fulmine":
+			# Una croce di saette in quattro direzioni, colpisce chi si allinea.
+			var punti := []
+			for j in 4:
+				var d := Vector3.FORWARD.rotated(Vector3.UP, j * PI * 0.5)
+				var a: Vector3 = run.ray_floor(q, d, 4.5)
+				punti.append(a)
+				VFX.beam(q + Vector3.UP * 0.6, a + Vector3.UP * 0.6, 0.23, c, 0.3)
+			for x in vicini(q, 4.5):
+				if punti.any(func(a): return Geometry3D.get_closest_point_to_segment(x.global_position, q, a).distance_to(x.global_position) < 0.55 + x.radius) and not run.layout.muro(q, x.global_position):
+					run.player.deal(x, 0.4 * k, DOPO.duplicate())
+		"sangue":
+			# Filamenti verso il centro: comprime i gruppi, senza spostare i boss.
+			VFX.ring(q, 3.2, c, 0.5)
+			var n := 0
+			for x in vicini(q, 3.2):
+				if n >= 5 or x == e or x.is_boss or run.layout.muro(q, x.global_position):
+					continue
+				n += 1
+				VFX.beam(x.center(), q + Vector3.UP * 0.5, 0.12, c, 0.28)
+				x.knock = (q - x.global_position).limit_length(1.0) * 7.0
+				x.add_status("bleed", 3.0, {"dps": run.player.s.atk * 0.16 * k})
 
 ## La morte di un contagiato (qualunque sia la causa) esplode e passa il contagio
 func morto(e: Enemy) -> void:
@@ -304,7 +356,7 @@ func carta(q: Dictionary) -> Dictionary:
 		var M: Dictionary = MIGLIORIE[q.tipo]
 		var d: String = M.get("d", "%s fa il 25%% di danni in più." % nome(q.i) if q.tipo == "forza" else "%s si ricarica il 20%% più in fretta." % nome(q.i))
 		return {"t": M.n, "r": d, "i": M.i, "c": M.c}
-	var P: Dictionary = PEZZI[q.tipo][1][q.id]
+	var P: Dictionary = forma(q.id) if q.tipo == "f" else PEZZI[q.tipo][1][q.id]
 	var alto: Callable = func(s: String): return s.substr(0, 1).to_upper() + s.substr(1)
 	if q.tipo == "f":
 		return {"t": P.n, "righe": [[P.d, UI.TXT], ["Pulsante nuovo, ricarica %d secondi" % roundi(P.cd), Color("65e6ed")]], "i": P.i, "c": P.c}
@@ -312,9 +364,9 @@ func carta(q: Dictionary) -> Dictionary:
 	var prova: Dictionary = T[q.i].duplicate()
 	prova[q.tipo] = q.id
 	if prova.e != "" and prova.c != "":
-		righe.append(["Nasce la super skill:\n%s %s" % [COMP[prova.c].s, ESSENZE[prova.e].di], Color("ffd36a")])
+		righe.append(["Nasce la super skill:\n%s %s" % [forma(prova.f).n, ESSENZE[prova.e].di], Color("ffd36a")])
 	else:
-		righe.append(["Diventa: %s %s" % [FORME[prova.f].n, ESSENZE[prova.e].di if prova.e != "" else "+ " + COMP[prova.c].n], Color("65e6ed")])
+		righe.append(["Diventa: %s %s" % [forma(prova.f).n, ESSENZE[prova.e].di if prova.e != "" else "+ " + COMP[prova.c].n], Color("65e6ed")])
 	if q.tipo == "e" and T.size() == 2 and T[1 - q.i].e != "":
 		var ab := [q.id, T[1 - q.i].e]
 		ab.sort()

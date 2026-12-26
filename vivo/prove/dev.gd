@@ -1,7 +1,7 @@
 extends Node
 ## Giocatore automatico per provare le discese senza telefono. Solo con: -- --dev [--seme=N] [--giri=N] [--stile=tutto|sigilli] [--sigilli=spezza|assorbi|misto] [--foto=cartella] [--scene=cartella: solo le foto delle schermate principali]
 ## Non gioca come una persona: serve a trovare blocchi, errori e squilibri grossi.
-var o := {"giri": "1", "stile": "tutto", "sigilli": "misto", "foto": "", "schiva": "0.6", "scene": "", "forma": "", "prova": ""}
+var o := {"giri": "1", "stile": "tutto", "sigilli": "misto", "foto": "", "schiva": "0.6", "scene": "", "forma": "", "prova": "", "disciplina": "lame"}
 var giro := 0
 var path := PackedVector3Array()
 var pt := 0.0
@@ -74,11 +74,13 @@ func _schermo(s, r) -> void:
 			var s0: bool = s.args.carte[0].t in ["SPEZZA", "LASCIA"]
 			if s0:
 				i = {"spezza": 0, "assorbi": 1}.get(o.sigilli, randi() % 2)
+			elif s.args.titolo == "Scegli la tua disciplina":
+				i = maxi(0, r.Discipline.STILI.keys().find(o.disciplina))
 			elif not s.args.has("bottone"):
 				i = randi() % s.args.carte.size()
 				if o.forma != "" and s.args.titolo.contains("tecnica"):
 					for j in s.args.carte.size():
-						if r.forgia.FORME[o.forma].n == s.args.carte[j].t:
+						if r.forgia.forma(o.forma).n == s.args.carte[j].t:
 							i = j
 			s.close()
 			s.args.cb.call(i)
@@ -120,13 +122,13 @@ func _physics_process(dt: float) -> void:
 	if e and (o.stile == "tutto" or r.lotta >= 0 or r.boss):
 		scatta("lotta_" + r.tipo(r.room) if r.enemies.size() > 4 or r.boss else "x")
 		meta = e.global_position
-		Hub.bot.attack = bd < 4.5
+		Hub.bot.attack = bd < (4.5 if r.disciplina == "lame" else (11.0 if r.disciplina == "arco" else 7.5))
 		Hub.bot.aim = p.flat_to(e.global_position)
-		if bd < 5:
+		if bd < (5 if r.disciplina == "lame" else 7.0):
 			for q in ["skill2", "skill1"]:
 				if randf() < 0.05:
 					Hub.press(q)
-		if bd < 2.0 + e.radius:
+		if bd < (2.0 if r.disciplina == "lame" else 5.5) + e.radius:
 			meta = p.global_position
 	else:
 		var g = _meta(r)
@@ -210,6 +212,8 @@ func _aspetta(s: float) -> void:
 ## --prova=scatto|pugnali|esplosione|danza: tutte le essenze e i comportamenti di quella forma, piu' casse e forme del Re
 func _prova(r) -> void:
 	_via()
+	r.disciplina = o.disciplina
+	r.player.scegli(o.disciplina)
 	r.coda.clear()
 	r.player.inv = 9999
 	var F = r.forgia
@@ -258,7 +262,7 @@ func _prova(r) -> void:
 			male += int(not ok)
 			print("PROVA ", "ok " if ok else "MALE ", o.prova, "/", e, "/", c, " nemici ", vivi.size(), " colpiti ", F.T[0].colpiti - h, " danno ", roundi(danno), " reazioni ", F.reazioni - rz, " fps ", Engine.get_frames_per_second())
 	print("PROVA fine ", o.prova, " combinazioni ", F.ESSENZE.size() * F.COMP.size(), " male ", male)
-	get_tree().quit()
+	get_tree().quit(male)
 ## --scene=cartella --forma=lama|ossa|corona: solo quella forma del Re (e una trappola)
 func _solo_re(r) -> void:
 	_via()
