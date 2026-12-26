@@ -38,6 +38,7 @@ func _ready() -> void:
 	var m:= ShaderMaterial.new()
 	m.shader = load("res://shaders/post_fast.gdshader" if Settings.mobile else "res://shaders/post.gdshader")
 	post.material = m
+	post.visible = not OS.has_feature("web")
 	pl.add_child(post)
 	root = Control.new()
 	root.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)

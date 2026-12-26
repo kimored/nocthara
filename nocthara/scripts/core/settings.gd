@@ -11,7 +11,8 @@ const DEF:= {
 	"lang": -1, "first": true,
 }
 var v:= DEF.duplicate(true)
-var mobile:= OS.has_feature("mobile") or "--mobile" in OS.get_cmdline_user_args()
+var web:= OS.has_feature("web")
+var mobile:= OS.has_feature("mobile") or OS.has_feature("web_ios") or OS.has_feature("web_android") or (OS.has_feature("web") and DisplayServer.is_touchscreen_available()) or "--mobile" in OS.get_cmdline_user_args()
 var _cb: ColorRect
 var v6_requested_hz := -1
 
@@ -23,11 +24,24 @@ func _ready() -> void:
 				if v.has(k):
 					v[k] = d[k]
 	else:
-		if mobile:
+		if web:
+			preset(1)
+			v.outline = 1
+			v.shadows = 0 if mobile else 1
+			v.aa = 0
+			v.bloom = false
+			v.scale = 0.8 if mobile else 1.0
+			v.fps = 60
+		elif mobile:
 			preset(3)
 			v.fps = 120
 		else:
 			preset(2)
+	if web:
+		v.outline = mini(int(v.outline), 1)
+		v.ssao = false
+		v.vol = false
+		v.ssr = false
 	if mobile and int(v.fps) not in [30, 60, 120]: v.fps = 60
 	if v.lang < 0:
 		v.lang = 0 if OS.get_locale_language() == "it" else 1
@@ -62,14 +76,14 @@ func apply() -> void:
 	DB.lang = int(v.lang)
 	var w:= get_window()
 	var shot:= "--shot" in OS.get_cmdline_user_args() or DisplayServer.get_name() == "headless"
-	if not mobile and not shot:
+	if not mobile and not web and not shot:
 		var m: int = [DisplayServer.WINDOW_MODE_WINDOWED, DisplayServer.WINDOW_MODE_FULLSCREEN, DisplayServer.WINDOW_MODE_EXCLUSIVE_FULLSCREEN][int(v.mode)]
 		if DisplayServer.window_get_mode() != m:
 			DisplayServer.window_set_mode(m)
 		if int(v.mode) == 0 and int(v.res) > 0 and w.size != RES[int(v.res)]:
 			w.size = RES[int(v.res)]
 			w.move_to_center()
-	if not shot:
+	if not shot and not web:
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_ENABLED if v.vsync else DisplayServer.VSYNC_DISABLED)
 		Engine.max_fps = int(v.fps)
 		if OS.has_feature("android"): request_android_refresh(int(v.fps))

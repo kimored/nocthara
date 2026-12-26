@@ -56,7 +56,7 @@ func build() -> void:
 	col.add_child(UI.button("Grimorio", func(): Game.open("grimorio_living"), 460, 24, "s_scroll"))
 	col.add_child(UI.button("Armeria (Allenamento)", func(): Game.start_armory("pugnali"), 460, 24, "s_hammer"))
 	col.add_child(UI.button("Impostazioni", func(): Game.open("settings"), 460, 24, "s_gear"))
-	if not Settings.mobile:
+	if not Settings.mobile and not OS.has_feature("web"):
 		col.add_child(UI.button("Esci", func(): Game.quit(), 460, 22, "s_x"))
 	focus_first.call_deferred()
 
