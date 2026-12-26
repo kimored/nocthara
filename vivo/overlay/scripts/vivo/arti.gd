@@ -327,3 +327,16 @@ func _fulcro(i: int, q: Vector3, v: Dictionary, k: float, r: int) -> void:
 				if n < 4: VFX.beam(e.center(), q + Vector3.UP * 1.25, 0.1, c, 0.18)
 				n += 1
 				p.deal(e, v.mult * k * 0.55, _o(i, {"type": "shadow"})))
+
+# Marchio del cecchino: la morte produce un piccolo scoppio dorato, non il marchio rosso del ninja.
+func mark_death(e: Enemy) -> void:
+	if not e.st.has("mark") or not e.st.mark.get("vivo_sniper", false):
+		if e.st.has("mark"): super(e)
+		return
+	var q := e.global_position
+	var c := Color("ffd36a")
+	VFX.at(2, VFX.flare.bind(q + Vector3.UP, 1.15, c, 0.2))
+	VFX.ring(q, 2.1, c, 0.26)
+	for x in run.forgia.vicini(q, 2.1):
+		if x != e and not run.layout.muro(q, x.global_position):
+			p.deal(x, 0.65, {"src": "proc", "type": "phys", "nocrit": true, "kb": 1.0})

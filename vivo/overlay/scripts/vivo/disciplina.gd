@@ -9,7 +9,7 @@ const FORME := {
 		"scatto": {"n": "Freccia del Condannato", "d": "Carica una singola freccia molto potente che perfora tutti i nemici lungo la linea.", "i": "vivo/arco_perfora", "c": "ffd36a", "aim": "dir", "rng": 17.0, "rad": 0.62, "cd": 4.0, "k": 3.5},
 		"pugnali": {"n": "Trappola del Cacciatore", "d": "Piazza una trappola a distanza. Quando un nemico si avvicina scatta una raffica radiale.", "i": "vivo/arco_trappola", "c": "eac78a", "aim": "ground", "rng": 8.0, "rad": 2.4, "cd": 6.0, "k": 1.65},
 		"esplosione": {"n": "Pioggia Funebre", "d": "Segna una zona: tre gruppi di frecce cadono in successione. Funziona bene contro gruppi lontani.", "i": "vivo/arco_pioggia", "c": "ffcf83", "aim": "ground", "rng": 12.0, "rad": 3.2, "cd": 5.0, "k": 2.4},
-		"danza": {"n": "Tiro del Cecchino", "d": "Colpisci un solo bersaglio a distanza e marchialo: subisce piu' danni per 5 secondi.", "i": "vivo/arco_marca", "c": "ebbe80", "aim": "dir", "rng": 15.0, "rad": 0.55, "cd": 5.6, "k": 2.5}},
+		"danza": {"n": "Tiro del Cecchino", "d": "Colpisci un solo bersaglio a distanza e marchialo: subisce piu' danni per 5 secondi; se muore, ferisce i nemici vicini.", "i": "vivo/arco_marca", "c": "ebbe80", "aim": "dir", "rng": 15.0, "rad": 0.55, "cd": 5.6, "k": 2.5}},
 	"magia": {
 		"scatto": {"n": "Sfera del Vuoto", "d": "Lancia una grande sfera energetica che esplode al contatto o alla fine del suo viaggio.", "i": "vivo/magia_sfera", "c": "62d8ff", "aim": "dir", "rng": 12.0, "rad": 2.9, "cd": 4.5, "k": 2.5},
 		"pugnali": {"n": "Satelliti Astrali", "d": "Tre sfere orbitano attorno a te e colpiscono i nemici che ti si avvicinano.", "i": "vivo/magia_orbite", "c": "9eacff", "aim": "self", "rng": 3.3, "rad": 0.85, "cd": 6.0, "k": 1.05},

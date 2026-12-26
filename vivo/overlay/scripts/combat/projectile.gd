@@ -156,7 +156,7 @@ func _physics_process(dt: float) -> void:
 			d.y = 0
 			if d.length() < o.get("r", .4) + e.radius:
 				if o.has("marchio"):
-					e.add_status("mark", float(o.marchio))
+					e.add_status("mark", float(o.marchio), {"mult": 0.65, "jump": false, "vivo_sniper": true})
 				if o.has("esplodi"):
 					_boom()
 					return
