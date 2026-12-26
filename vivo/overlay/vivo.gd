@@ -6,9 +6,11 @@ const Tecniche := preload("res://scripts/vivo/tecniche.gd")
 const Reazioni := preload("res://scripts/vivo/reazioni.gd")
 const Re := preload("res://scripts/vivo/re.gd")
 const Altare := preload("res://scripts/vivo/altare.gd")
+const Costruttore := preload("res://scripts/vivo/costruttore.gd")
+const Ambienti := preload("res://scripts/vivo/ambienti.gd")
 const Segni := preload("res://scripts/vivo/segni.gd")
 
-const VITA_RE := 3.2
+const VITA_RE := 2.9
 const DANNO_RE := 0.65
 const VITA_NEMICI := 1.8
 const DANNO_NEMICI := 1.25
@@ -21,19 +23,17 @@ const TIPI := {
 	"fonte": {"n": "Riposo", "i": "s_star", "c": "62c8ff"},
 	"sigillo": {"n": "Sigillo", "i": "s_eye", "c": "b48cff", "s": 2},
 	"trono": {"n": "Boss", "i": "s_moon", "c": "50b0ff", "s": 3}}
+## Ogni scelta costa: spezzare indebolisce il Re ma toglie qualcosa a te, assorbire rende piu' forti tutti e due.
 const SIGILLI := {
 	"lama": {"n": "Sigillo della Lama", "i": "s_sword",
-		"spezza": "Il Re perde il vortice e la croce di lame. Il suo fendente non si ripete più.",
-		"tuo": "Il tuo 4º colpo lancia un'onda di lame. +15% danni.",
-		"suo": "Il Re usa vortice e croce fin da subito e il fendente scaglia lame."},
+		"perde": "Il Re perde il vortice e la croce di lame.", "prezzo": "Tu fai il 10% di danni in meno.",
+		"tuo": "Tu fai il 20% di danni in più e il 4º colpo lancia un'onda di lame.", "suo": "Il Re usa subito vortice e croce, e il fendente scaglia lame."},
 	"ossa": {"n": "Sigillo delle Ossa", "i": "s_skull",
-		"spezza": "Il Re non può più evocare i morti né far piovere ossa.",
-		"tuo": "+35% vita massima, subisci il 15% di danni in meno. +15% danni.",
-		"suo": "Il Re evoca guardie e fa piovere ossa fin da subito."},
+		"perde": "Il Re non può più evocare servitori.", "prezzo": "La tua vita massima scende del 15%.",
+		"tuo": "La tua vita massima sale del 20% e subisci il 10% di danni in meno.", "suo": "Il Re evoca servitori fin dall'inizio."},
 	"corona": {"n": "Sigillo della Corona", "i": "s_star",
-		"spezza": "Il Re affronta il duello con il 25% di vita in meno.",
-		"tuo": "Energia più rapida del 60%, Eclissi Letale pronta nella metà del tempo. +15% danni.",
-		"suo": "Il Re è più veloce del 15% in ogni attacco."}}
+		"perde": "Il Re ha il 25% di vita in meno.", "prezzo": "La tua energia torna il 25% più lenta.",
+		"tuo": "La tua energia torna il 40% più veloce ed Eclissi Letale è pronta in metà tempo.", "suo": "Il Re è più veloce del 15% in ogni attacco."}}
 
 var forgia: Tecniche
 var segni: Control
@@ -65,7 +65,7 @@ func build() -> void:
 	add_child(hz)
 	swarm = Swarm.new()
 	add_child(swarm)
-	Builder.new().build(self)
+	Costruttore.new().build(self)
 	for r in layout.rooms:
 		state[r.id] = {"seen": r.id == 0, "spawned": false, "cleared": r.tipo in ["forgia", "fonte"], "sveglia": false, "da": [], "premio": "", "doppio": false, "crollata": false}
 		_componi(r.id, r.tipo)
@@ -104,36 +104,61 @@ func _componi(r: int, tipo: String) -> void:
 	if not QUANTI.has(tipo):
 		return
 	var n := rng_v.randi_range(QUANTI[tipo][0], QUANTI[tipo][1])
-	var arcieri := 1 + n / 6
 	if tipo == "elite":
 		for i in 1 + int(n >= 8):
 			s.da.append({"k": ["skeleton", "spider", "archer"][rng_v.randi() % 3], "e": ["swift", "vampire", "blazing", "warded", "splitting", "shade"][rng_v.randi() % 6]})
 	elif tipo == "dura":
 		s.da.append({"k": "golem", "e": ""})
 	while s.da.size() < n:
-		var k := "archer" if arcieri > 0 else ("spider" if rng_v.randf() < 0.35 else "skeleton")
-		arcieri -= 1
+		var k := _abitante(r)
 		s.da.insert(rng_v.randi_range(0, s.da.size()), {"k": k, "e": ""})
 	s.quanti = n
-	s.premio = {"normale": "innesco" if r % 2 else "essenza", "dura": "scelta", "elite": "tempra", "sigillo": "sigillo"}[tipo]
+	s.premio = {"normale": "potere", "dura": "scelta", "elite": "tempra", "sigillo": "sigillo"}[tipo]
+
+## Un nemico pescato fra gli abitanti di quell'ambiente
+func _abitante(r: int) -> String:
+	var g: Dictionary = layout.rooms[r].amb.gente
+	var tot := 0
+	for k in g:
+		tot += g[k]
+	var x := rng_v.randi() % tot
+	for k in g:
+		x -= g[k]
+		if x < 0:
+			return k if state[r].da.filter(func(q): return q.k == k).size() < Ambienti.TETTO.get(k, 99) else ("spider" if g.has("spider") else "skeleton")
+	return "skeleton"
+## Per il cartello: chi e' piu' numeroso nella stanza
+func folla(r: int) -> String:
+	var n := {}
+	for q in state[r].da:
+		n[q.k] = int(n.get(q.k, 0)) + 1
+	var o := n.keys()
+	o.sort_custom(func(a, b): return n[a] > n[b])
+	return "" if o.is_empty() else "Abitata da " + Ambienti.FOLLA[o[0]] + (" e " + Ambienti.FOLLA[o[1]] if o.size() > 1 else "")
 
 func assets() -> Array:
 	var o := super()
-	o.append("res://assets/chars/spider.glb")
+	for k in ["spider", "hound", "corrupted", "knight"]:
+		o.append("res://assets/chars/%s.glb" % k)
 	return o
+## Nemici che compaiono solo in alcune discese
+func _ospiti() -> Array:
+	return ["hound", "corrupted", "knight"].filter(func(k): return layout.rooms.any(func(r): return r.amb.has("gente") and r.amb.gente.has(k)))
 func warm() -> void:
 	super()
-	for k in ["spider", "boss_king"]:
+	for k in ["spider", "boss_king"] + _ospiti():
 		var r := Rig.make(k)
 		_warm.add_child(r)
-		r.position = player.global_position + Vector3(2, 0, -2 if k == "spider" else -4)
+		r.position = player.global_position + Vector3(2, 0, -4 if k == "boss_king" else -2)
 		for m in r.meshes:
 			m.set_instance_shader_parameter("dissolve", 0.3)
 
 # ---------------------------------------------------------------- riserva (da Orda)
 func prepare_pool() -> void:
 	player.control = false
-	var servono := {"skeleton|": 22, "archer|": 7, "spider|": 11, "golem|": 2, "skeleton|swift": 1}
+	var servono := {"skeleton|": 20, "archer|": 6, "spider|": 12, "golem|": 2, "skeleton|swift": 1}
+	for k in _ospiti():
+		servono[k + "|"] = int(Ambienti.TETTO[k]) + 1
 	for r in state:
 		for q in state[r].da:
 			if q.e != "":
@@ -159,7 +184,7 @@ func prepare_pool() -> void:
 			i += 1
 			if i % 2 == 0:
 				await get_tree().process_frame
-	for k in ["skeleton", "archer", "spider", "golem"]:
+	for k in ["skeleton", "archer", "spider", "golem"] + _ospiti():
 		for a in ["alert", "attack", "death"]:
 			Audio._get_stream("%s_%s" % [DB.enemies[k].sfx, a])
 	for s in ["hit_bone", "hit_stone", "hit_flesh", "hit_metal", "swing", "crit", "bow", "dodge", "perfect", "smoke", "teleport", "ult", "hurt", "blast", "throw", "shrine", "clear", "gate"]:
@@ -229,7 +254,7 @@ func spawn(k: String, p: Vector3, el := "", summoned := false) -> Enemy:
 	e.velocity = Vector3.ZERO
 	e._flash = 0.0
 	e._flash_ms = 0
-	for m in ["bar", "acc", "smoked", "back_at"]:
+	for m in ["bar", "acc", "smoked", "back_at", "lontano"]:
 		if e.has_meta(m):
 			e.remove_meta(m)
 	e.rig.param("dissolve", 0.0)
@@ -294,12 +319,15 @@ func prepare_render_warmup() -> void:
 		tr.im.clear_surfaces()
 	VFX.clear()
 
-## Modelli compatti della V14, solo per gli scheletri e solo su telefono: il protagonista resta quello di prima.
+## Modelli compatti della V14, per scheletri, segugi, corrotti e cavalieri, solo su telefono: il protagonista resta quello di prima.
 func _lod_v14() -> void:
 	if not Settings.mobile or DisplayServer.get_name() == "headless":
 		return
+	for k in ["skeleton"] + _ospiti():
+		_lod_di(k)
+func _lod_di(chi: String) -> void:
 	var fatte := {}
-	var scena := (load("res://assets/chars/skeleton.glb") as PackedScene).instantiate()
+	var scena := (load("res://assets/chars/%s.glb" % chi) as PackedScene).instantiate()
 	for m in scena.find_children("*", "MeshInstance3D", true, false):
 		if m.mesh is ArrayMesh:
 			var c := _compatta(m.mesh, 3)
@@ -307,7 +335,7 @@ func _lod_v14() -> void:
 				fatte[str(m.name)] = c
 	scena.free()
 	for k in riserva:
-		if k.begins_with("skeleton|"):
+		if k.begins_with(chi + "|"):
 			for e in riserva[k]:
 				for m in e.rig.meshes:
 					if fatte.has(str(m.name)) and _triangoli(fatte[str(m.name)]) < _triangoli(m.mesh):
@@ -370,10 +398,6 @@ func begin_trial() -> void:
 	VFX.time_reset()
 	if OS.has_feature("android"):
 		Settings.v10_surface_hint(float(Settings.v.fps))
-	var t := _mischia(["quarto", "scatto", "spalle", "abilita"])
-	var e := _mischia(["lame", "veleno", "scoppio", "eco"])
-	for id in [t[0], e[0], t[1], e[1]]:
-		forgia.prendi(id)
 	_porte()
 	player.control = true
 	pronto = true
@@ -381,12 +405,27 @@ func begin_trial() -> void:
 	print("VIVO pronto seme ", cfg.seed, " stanze ", layout.rooms.size() - 2, " tentativi ", layout.tries)
 	if not Game.has_meta("vivo_intro"):
 		Game.set_meta("vivo_intro", true)
-		Game.open("scelta", {"titolo": "Il dungeon è vivo", "sotto": "Trova i tre sigilli e decidi quale Re affronterai.", "carte": [
+		Game.open("scelta", {"titolo": "Il dungeon è vivo", "sotto": "Trova i tre sigilli, decidi quale Re affrontare, poi sconfiggilo.", "carte": [
 			{"t": "Scegli la strada", "r": "Davanti a ogni porta leggi che cosa c'è oltre, il premio e che cosa succede se la salti.", "i": "s_map", "c": "62c8ff"},
-			{"t": "Forgia le tecniche", "r": "Unisci QUANDO e COSA. Tieni premuto l'attacco, schiva, colpisci alle spalle: la tecnica parte da sola.", "i": "s_hammer", "c": "ffb050"},
-			{"t": "Costruisci il Re", "r": "Ogni sigillo spezzato lo indebolisce. Ogni sigillo assorbito rende più forti tutti e due.", "i": "s_eye", "c": "b48cff"}], "bottone": "Scendi", "cb": func(_i): apri_forgia()})
+			{"t": "Potenzia i pulsanti", "r": "Ogni stanza liberata ti dà un potere. Tu scegli su quale pulsante metterlo: Attacco, Schivata o Abilità.", "i": "s_hammer", "c": "ffb050"},
+			{"t": "Costruisci il Re", "r": "Spezzi un sigillo: il Re perde un potere, ma tu paghi un prezzo. Lo assorbi: diventate più forti tutti e due.", "i": "s_eye", "c": "b48cff"}], "bottone": "Scendi", "cb": func(_i): _primo()})
 	else:
-		apri_forgia()
+		_primo()
+
+## Si parte con un solo potere, sull'attacco: gli altri pulsanti si riempiono strada facendo
+func _primo() -> void:
+	var p := _mischia(["scoppio", "lame", "veleno", "cenere"]).slice(0, 3)
+	Game.open("scelta", {"titolo": "Il tuo primo potere", "sotto": "Va sul pulsante Attacco: parte da solo a ogni 4º colpo di fila.", "carte": p.map(_carta), "cb": func(i):
+		forgia.prendi(p[i])
+		forgia.metti("attacco", p[i])
+		avviso("Attacco: %s a ogni 4º colpo" % Tecniche.POTERI[p[i]].n)})
+func _carta(id: String, piu := 1) -> Dictionary:
+	var P: Dictionary = Tecniche.POTERI[id]
+	var lv := int(forgia.livelli.get(id, 0))
+	var nota := "Nuovo potere" if lv == 0 else "Ce l'hai già: sale al livello %s" % Tecniche.ROMANI[mini(lv + piu, 3)]
+	if lv == 0 and piu > 1:
+		nota = "Nuovo, già al livello II"
+	return {"t": P.n, "righe": [[P.d.substr(0, 1).to_upper() + P.d.substr(1) + ".", UI.TXT], [nota, Color("ffd36a") if lv else Color("65e6ed")]], "i": P.i, "c": P.c, "b": "Prendi" if lv == 0 else "Migliora"}
 
 func _mischia(a: Array) -> Array:
 	for i in range(a.size() - 1, 0, -1):
@@ -468,8 +507,9 @@ func _manda(r: int, n: int) -> void:
 func _spawn_now(q: Dictionary) -> void:
 	var r: Dictionary = layout.rooms[q.r]
 	var p := layout.rand_spot(r)
-	for t in 10:
-		if p.distance_to(player.global_position) >= 6 and enemies.all(func(e): return e.global_position.distance_squared_to(p) > 1.4):
+	var c := Vector2i(int(r.c.x), int(r.c.z))
+	for t in 14:
+		if p.distance_to(player.global_position) >= 6 and layout.nav.get_id_path(Vector2i(int(p.x), int(p.z)), c).size() and enemies.all(func(e): return e.global_position.distance_squared_to(p) > 1.4):
 			break
 		p = layout.rand_spot(r)
 	var e := spawn(q.k, p, q.e, lotta == q.r or room == q.r)
@@ -506,6 +546,8 @@ func _preload_rooms() -> void:
 			if queue.any(func(q): return q.r == r):
 				continue
 			var n := vivi(r)
+			if room == r and d <= 0 and s.da.is_empty() and n <= 4:
+				_ultimi(r)
 			if s.da.size() and n <= 3 and room == r and d <= 0:
 				_manda(r, 7)
 			elif d > 14 and lotta != r and enemies.all(func(e): return e.room != r or e.flat_to(p).length() > 14):
@@ -514,6 +556,24 @@ func _preload_rooms() -> void:
 				_libera(r)
 		elif lotta < 0 and tipo(r) in ["normale", "dura"] and d < 7 and enemies.size() < 14 and _collegata(r):
 			_sveglia(r)
+
+## Gli ultimi nemici vengono a cercarti: nessuna caccia all'ultimo nascosto. Chi resta lontano troppo a lungo riappare vicino.
+func _ultimi(r: int) -> void:
+	for e in enemies:
+		if e.room != r or e.dead or e.is_boss:
+			continue
+		var l := player.flat_to(e.global_position).length()
+		if e.state in [Enemy.S.PATROL, Enemy.S.SEARCH, Enemy.S.SLEEP] and not player.hidden():
+			e.alert = 5.0
+			e.set_state(Enemy.S.CHASE)
+		if l < 6 or not e.has_meta("lontano"):
+			e.set_meta("lontano", stat.t)
+		elif stat.t - float(e.get_meta("lontano")) > 9:
+			e.set_meta("lontano", stat.t)
+			e.interrupt()
+			e.global_position = layout.free_spot(player.global_position + Vector3(4, 0, 0).rotated(Vector3.UP, randf() * TAU), player.global_position)
+			e.reset_physics_interpolation()
+			e.rise()
 
 ## Vicina e raggiungibile senza passare da un'altra stanza
 func _collegata(r: int) -> bool:
@@ -557,68 +617,52 @@ func _libera(r: int) -> void:
 	VFX.burst("magic", p + Vector3.UP, Vector3.UP, Color(1, 0.75, 0.35), 1.4)
 	if tipo(r) != "normale":
 		Drop.spawn({"pot": "hp"}, p)
-	avviso("Stanza libera: l'altare ha un componente per te")
-
-## Completa una tecnica a cui manca proprio questo tipo di componente
-func _utile(id: String) -> bool:
-	var k := "t" if Tecniche.innesco(id) else "e"
-	var o := "e" if k == "t" else "t"
-	return forgia.posti.any(func(q): return q[k] == "" and q[o] != "")
+	avviso("Stanza libera: l'altare ha un potere per te")
 
 func premio(a: Usable) -> void:
-	var r: int = a.room
-	var s: Dictionary = state[r]
-	var liberi: Array = forgia.mancanti({"innesco": true, "essenza": false}.get(s.premio))
-	if liberi.is_empty():
-		liberi = forgia.mancanti(null)
-	_mischia(liberi)
-	# prima cio' che completa una tecnica rimasta a meta', poi almeno uno per tipo
-	liberi.sort_custom(func(a, b): return _utile(a) and not _utile(b))
-	if s.premio != "innesco" and s.premio != "essenza" and liberi.size() > 2:
-		var altro: Array = liberi.filter(func(x): return Tecniche.innesco(x) != Tecniche.innesco(liberi[0]))
-		if altro.size():
-			liberi.erase(altro[0])
-			liberi.insert(1, altro[0])
-	liberi = liberi.slice(0, 3 if s.premio != "tempra" else 2)
-	if s.premio == "tempra" and not preso.has(r):
-		preso[r] = true
-		forgia.tempra += 0.3
-		avviso("Tempra: tutte le tecniche +30% di potenza")
-	if liberi.is_empty():
+	var s: Dictionary = state[a.room]
+	var p := _mischia(forgia.offerti())
+	if p.is_empty():
 		forgia.tempra += 0.2
 		a.spegni()
-		avviso("Hai già tutti i componenti: tecniche +20%")
+		avviso("Tutti i poteri sono al massimo: ancora +20%")
 		return
-	var carte := []
-	for id in liberi:
-		var D: Dictionary = Tecniche.dati(id)
-		carte.append({"t": D.n, "r": ("QUANDO\n" if Tecniche.innesco(id) else "COSA\n") + D.d + ("\nCompleta una nuova tecnica!" if _utile(id) else ""), "i": D.i, "c": Tecniche.colore(id).to_html(false)})
-	Game.open("scelta", {"titolo": "Scegli un componente", "sotto": "Ne resta un altro da prendere dopo questo." if s.doppio else "Gli altri restano nel dungeon.", "carte": carte, "indietro": true, "cb": func(i):
+	# finche' c'e' un pulsante vuoto, almeno due poteri nuovi; altrimenti almeno uno da migliorare
+	var vuoto: bool = forgia.posti.values().has("")
+	p.sort_custom(func(x, y): return forgia.ha(x) != forgia.ha(y) and forgia.ha(x) != vuoto)
+	if p.size() > 3:
+		p = p.slice(0, 2) + [p[-1]]
+	var piu := 2 if s.premio == "tempra" else 1
+	Game.open("scelta", {"titolo": "Scegli un potere", "sotto": "Poi ne prenderai un altro." if s.doppio else "Gli altri restano nel dungeon.", "carte": p.map(func(id): return _carta(id, piu)), "indietro": true, "cb": func(i):
 		if s.doppio:
 			s.doppio = false
 		else:
 			a.spegni()
-		forgia.prendi(liberi[i])
-		stat["componenti"] = int(stat.get("componenti", 0)) + 1
-		apri_forgia(liberi[i])})
+		var id: String = p[i]
+		var nuovo: bool = not forgia.ha(id)
+		forgia.prendi(id, piu)
+		if nuovo:
+			apri_forgia(id)
+		else:
+			avviso("%s sale di livello" % forgia.titolo(id))})
 
 # ---------------------------------------------------------------- sigilli: la build e il boss si decidono insieme
 func decidi(r: int) -> void:
 	var id: String = layout.rooms[r].sigillo
 	var S: Dictionary = SIGILLI[id]
-	Game.open("scelta", {"titolo": S.n, "sotto": "La decisione cambia te e il Re, e non si può annullare.", "carte": [
-		{"t": "SPEZZA", "r": S.spezza + "\n\nTu recuperi il 30% della vita.", "i": "s_x", "c": "62c8ff"},
-		{"t": "ASSORBI", "r": S.tuo + "\n\nMa: " + S.suo, "i": S.i, "c": "ff5566"}], "cb": func(i): sigillo(id, "assorbi" if i else "spezza")})
+	var si := Color("7fe08a")
+	var no := Color("ff8a80")
+	Game.open("scelta", {"titolo": S.n, "sotto": "Non si può annullare. Verde: ti aiuta. Rosso: ti costa.", "largo": 560, "carte": [
+		{"t": "SPEZZA", "righe": [[S.perde, si], [S.prezzo, no], ["Una stanza che non hai ancora visto crolla, con il suo premio.", no]], "i": "s_x", "c": "62c8ff", "b": "Spezza"},
+		{"t": "ASSORBI", "righe": [[S.tuo, si], ["Recuperi il 30% della vita.", si], [S.suo, no], ["Il dungeon si agita: nuovi pericoli.", no]], "i": S.i, "c": "ff5566", "b": "Assorbi"}], "cb": func(i): sigillo(id, "assorbi" if i else "spezza")})
 
 func sigillo(id: String, scelta: String) -> void:
 	sigilli[id] = scelta
 	storia.append(("Spezzato: " if scelta == "spezza" else "Assorbito: ") + SIGILLI[id].n)
-	if scelta == "spezza":
+	_poteri()
+	if scelta == "assorbi":
 		player.heal(player.max_hp * 0.3)
 		VFX.burst("heal", player.center())
-	else:
-		_poteri()
-		player.heal(player.max_hp * 0.1)
 		VFX.fx("frenzy", player.global_position)
 	VFX.ring(player.global_position, 9, Color("62c8ff") if scelta == "spezza" else Color("ff5566"), 0.9)
 	VFX.shake(0.6)
@@ -634,18 +678,22 @@ func _poteri() -> void:
 		return
 	var b := Profile.stats()
 	player.s = b.duplicate(true)
+	if sigilli.get("ossa") == "spezza":
+		player.s.hp = b.hp * 0.85
+	if sigilli.get("corona") == "spezza":
+		player.s.enreg = b.enreg * 0.75
 	if sigilli.get("ossa") == "assorbi":
-		player.s.hp = b.hp * 1.35
-		var k60: float = 60.0 * DB.growth(ml)  # difesa che toglie un altro 15% di danno a quello che passa gia'
-		player.s.def = (b.def + k60) / 0.85 - k60
+		player.s.hp = b.hp * 1.2
+		var k60: float = 60.0 * DB.growth(ml)  # difesa che toglie un altro 10% di danno a quello che passa gia'
+		player.s.def = (b.def + k60) / 0.9 - k60
 	if sigilli.get("corona") == "assorbi":
-		player.s.enreg = b.enreg * 1.6
-	player.s.dmg = b.dmg + 0.15 * sigilli.values().count("assorbi")
+		player.s.enreg = b.enreg * 1.4
+	player.s.dmg = b.dmg + {"assorbi": 0.2, "spezza": -0.1}.get(sigilli.get("lama", ""), 0.0)
 	var k := player.hp / maxf(player.max_hp, 1)
 	player.max_hp = player.s.hp
 	player.hp = player.max_hp * k
 
-## Il dungeon risponde. Spezzare lo mette sulla difensiva, assorbire lo affama.
+## Il dungeon risponde. Spezzare lo fa crollare (meno premi), assorbire lo rende piu' feroce.
 func _muta(scelta: String) -> void:
 	var mosse := false
 	for c in range(layout.tronchi, layout.cors.size()):
@@ -657,7 +705,7 @@ func _muta(scelta: String) -> void:
 		avviso("Le mura si spostano: alcune scorciatoie si aprono, altre si chiudono")
 	var ignote: Array = state.keys().filter(func(r): return combattimento(r) and not state[r].seen and not state[r].cleared and r != room)
 	_mischia(ignote)
-	if scelta == "assorbi":
+	if scelta == "spezza":
 		for r in ignote:
 			if layout.foglia(r):
 				_dormi(r)
@@ -665,10 +713,11 @@ func _muta(scelta: String) -> void:
 				state[r].cleared = true
 				for c in layout.rooms[r].doors:
 					sbarrati[c] = true
-				morti_re += 1
 				storia.append("%s è stata inghiottita" % layout.rooms[r].nome)
-				avviso("%s crolla: i suoi morti raggiungono il Re" % layout.rooms[r].nome)
+				avviso("%s crolla: il suo premio è perduto" % layout.rooms[r].nome)
 				return
+		avviso("Il dungeon trema, ma nessuna stanza crolla")
+		return
 	ignote = ignote.filter(func(r): return not state[r].doppio)
 	if ignote.size():
 		var r: int = ignote[0]
@@ -682,10 +731,7 @@ func _muta(scelta: String) -> void:
 			s.quanti = int(s.quanti) + 1
 		s.doppio = true
 		storia.append("%s si è indurita" % layout.rooms[r].nome)
-		avviso("%s si indurisce: più pericolo, due componenti" % layout.rooms[r].nome)
-		return
-	if scelta == "spezza":
-		avviso("Il dungeon tace: non ha più stanze da mandarti contro")
+		avviso("%s si indurisce: più pericolo, due poteri" % layout.rooms[r].nome)
 		return
 	var libere: Array = state.keys().filter(func(r): return tipo(r) in ["normale", "dura"] and state[r].cleared and not state[r].crollata and r != room and not state[r].get("risorta", false))
 	if libere.size():
@@ -849,8 +895,6 @@ func contact(e: Enemy, src: String, back: bool) -> void:
 	var carica: bool = (e.is_boss and e.get("busy")) or (e.state == Enemy.S.ATTACK and e.atk.has("hit") and e.atk.t < e.atk.hit)
 	if src == "smoke":
 		e.set_meta("smoked", stat.t)
-	if carica:
-		forgia.evento("contro", e.global_position, player.aim, e)
 	if stat.t - float(get_meta("premio_t", -5.0)) < 0.4:
 		return
 	var n := 0.0

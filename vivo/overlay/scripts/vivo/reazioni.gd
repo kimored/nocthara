@@ -10,13 +10,10 @@ func fire(ev: String, c := {}) -> void:
 	match ev:
 		"combo":
 			if e:
-				r.forgia.evento("quarto", pos, p.aim, e)
+				r.forgia.evento("attacco", pos, p.aim, e)
 		"dash":
-			r.forgia.evento("scatto", pos, p.aim)
+			r.forgia.evento("schivata", pos, p.aim)
 		"perfect":
-			r.forgia.evento("perfetta", pos, p.aim)
+			r.forgia.evento("schivata", pos, p.aim, null, true)
 		"skill":
 			r.forgia.evento("abilita", pos, p.aim)
-		"back":
-			if c.get("src", "") in ["atk", "dash_atk", "shadowstep", "flashcut", "knives", "chain"]:
-				r.forgia.evento("spalle", pos, p.aim, e)

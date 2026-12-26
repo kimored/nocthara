@@ -6,7 +6,7 @@ const CHIARO := Color("fff4dc")
 const PERICOLO := Color("ff594d")
 const ACQUA := Color("65e6ed")
 const FONDO := Color(0.035, 0.015, 0.07, 0.86)
-const PREMI := {"innesco": "un innesco (QUANDO)", "essenza": "un'essenza (COSA)", "scelta": "un componente a scelta e una fiala", "tempra": "componente, fiala e tecniche +30%"}
+const PREMI := {"potere": "un potere", "scelta": "un potere e una fiala", "tempra": "un potere già forte (+2 livelli) e una fiala"}
 var run
 var orol := 0.0
 var consiglio := ""
@@ -60,12 +60,12 @@ func righe(c: int, r: int) -> Array:
 	var T: String = run.tipo(r)
 	var s: Dictionary = run.state[r]
 	if s.crollata:
-		return [["Passaggio crollato", PERICOLO], ["I suoi morti sono già col Re", CHIARO]]
+		return [["Passaggio crollato", PERICOLO], ["Quello che c'era dentro è perduto", CHIARO]]
 	if run.sbarrati.get(c, false):
 		return [["Scorciatoia murata", PERICOLO], ["Si sposta quando decidi un sigillo", CHIARO]]
 	match T:
 		"forgia":
-			return [["Qui puoi ricombinare le tecniche", CHIARO]]
+			return [["Qui puoi spostare i poteri sui pulsanti", CHIARO]]
 		"fonte":
 			return [["Nessun nemico", CHIARO], ["Fonte esaurita" if _usata(r) else "Premio: 35% di vita e una benedizione", ORO]]
 		"trono":
@@ -74,7 +74,7 @@ func righe(c: int, r: int) -> Array:
 			return [["Vhorgast ti aspetta. Non si torna indietro.", PERICOLO], _re()]
 	if s.cleared:
 		return [["Già liberata", CHIARO]]
-	var o := [["%s  ·  %d nemici" % [run.TIPI[T].n, int(s.quanti)], [CHIARO, CHIARO, Color("ffb070"), PERICOLO][run.TIPI[T].s]]]
+	var o := [["%s  ·  %d nemici" % [run.TIPI[T].n, int(s.quanti)], [CHIARO, CHIARO, Color("ffb070"), PERICOLO][run.TIPI[T].s]], [run.folla(r), CHIARO]]
 	if T == "sigillo":
 		o.append([{"lama": "Decide la spada del Re", "ossa": "Decide i servitori del Re", "corona": "Decide vita e velocità del Re"}[run.layout.rooms[r].sigillo], ORO])
 		o.append(["Le grate si chiudono quando lo sfidi", CHIARO])
@@ -194,22 +194,45 @@ func _mappa() -> void:
 
 # ---------------------------------------------------------------- tecniche
 func _tecniche() -> void:
+	var F = run.forgia
 	var sf := TouchPad.safe()
 	var o := Vector2(40 + sf.x, 205 + sf.y)
-	for i in run.forgia.POSTI:
-		if not run.forgia.intera(i):
-			continue
-		var q: Dictionary = run.forgia.posti[i]
-		var l := clampf(1.0 - (run.stat.t - run.forgia.lampo[i]) * 1.6, 0, 1)
-		var c: Color = run.forgia.colore(q.e)
+	for a in F.posti:
+		var id: String = F.posti[a]
+		var l := clampf(1.0 - (run.stat.t - F.lampo[a]) * 1.6, 0, 1)
+		var c: Color = F.colore(id)
 		draw_rect(Rect2(o, Vector2(306, 44)), Color(c.r * 0.6 * l, c.g * 0.6 * l, c.b * 0.6 * l, 0.62 + 0.3 * l))
 		draw_rect(Rect2(o, Vector2(4, 44)), c)
-		var att: float = float(run.forgia.pausa.get(q.t, -9.0)) - run.stat.t
-		var a := 0.45 if att > 0 else 1.0
-		draw_texture_rect(UI.tex(run.forgia.INNESCHI[q.t].i), Rect2(o + Vector2(10, 5), Vector2(34, 34)), false, Color(1, 1, 1, a))
-		draw_texture_rect(UI.tex(run.forgia.ESSENZE[q.e].i), Rect2(o + Vector2(50, 5), Vector2(34, 34)), false, Color(1, 1, 1, a))
-		testo(o + Vector2(92, 29), "%s: %s" % [run.forgia.INNESCHI[q.t].n, run.forgia.ESSENZE[q.e].n], 16, Color(CHIARO.lerp(c, l * 0.5), maxf(a, 0.7)), 0, 206)
+		if id != "":
+			icona(F.POTERI[id].i, o + Vector2(28, 22), 34)
+		testo(o + Vector2(54, 29), F.nome(a), 17, CHIARO.lerp(c, l * 0.5) if id != "" else Color(0.6, 0.56, 0.68), 0, 244)
 		o.y += 50
+	if not Game.hud.touch.visible:
+		return
+	# il potere si vede sul pulsante che lo fa partire
+	var pad: TouchPad = Game.hud.touch
+	for a in F.posti:
+		var id: String = F.posti[a]
+		if id == "":
+			continue
+		var c: Color = F.colore(id)
+		var l := clampf(1.0 - (run.stat.t - F.lampo[a]) * 1.6, 0, 1)
+		for b in F.AZIONI[a].b:
+			var q := pad.pos_of(b)
+			var R := pad.rad(b)
+			if l > 0:
+				draw_arc(q, R + 6 + 26 * (1.0 - l), 0, TAU, 48, Color(c, l), 7, true)
+			var m := q + Vector2(-0.72, -0.72) * R
+			var z := 24.0 if a == "attacco" else 18.0
+			draw_circle(m, z, FONDO)
+			icona(F.POTERI[id].i, m, z * 1.7)
+			draw_arc(m, z, 0, TAU, 28, c, 3, true)
+		if a == "attacco":  # quattro tacche: alla quarta parte il potere
+			var q := pad.pos_of("attack")
+			var R := pad.rad("attack") + 15
+			for i in 4:
+				var t := -PI * 0.5 + (i - 1.5) * 0.24
+				draw_arc(q, R, t - 0.1, t + 0.1, 8, c if i < run.player.combo else Color(0.5, 0.46, 0.6, 0.9), 9, true)
 
 func _testata() -> void:
 	var m := size.x * 0.5
@@ -237,6 +260,20 @@ func _colpi() -> void:
 	for e in run.tokens:
 		if is_instance_valid(e) and not e.dead and e.atk.has("hit") and e.atk.hit > e.atk.t and e.atk.a.has("proj"):
 			draw_line(run.cam.unproject_position(e.global_position), qui, Color(PERICOLO, 0.7), 4, true)
+
+	# freccia verso gli ultimi nemici fuori dallo schermo
+	if run.boss or run.room < 0 or run.room >= 1000 or run.vivi(run.room) > 4:
+		return
+	var a := Rect2(Vector2(380, 130), size - Vector2(1200, 330))
+	for e in run.enemies:
+		if e.dead or e.room != run.room:
+			continue
+		var q: Vector2 = run.cam.unproject_position(e.center())
+		if Rect2(Vector2.ZERO, size).grow(-20).has_point(q):
+			continue
+		var v := (q - qui).normalized()
+		var m := (qui + v * 420).clamp(a.position, a.end)
+		draw_colored_polygon(PackedVector2Array([m + v * 26, m + v.orthogonal() * 15 - v * 8, m - v.orthogonal() * 15 - v * 8]), PERICOLO)
 
 func urgente() -> bool:
 	for e in run.tokens:

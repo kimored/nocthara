@@ -15,10 +15,8 @@ func build() -> void:
 		body.add_child(l)
 	body.add_child(UI.sep())
 	var a := UI.vbox([UI.label("La tua build", 28, UI.GOLD, true)], 8)
-	for i in r.forgia.POSTI:
-		if r.forgia.intera(i):
-			var n: String = r.forgia.nome(i)
-			a.add_child(UI.label("%s   (%d volte)" % [n, int(r.forgia.usi.get(n, 0))], 21, r.forgia.colore(r.forgia.posti[i].e).lightened(0.3)))
+	for i in r.forgia.posti:
+		a.add_child(UI.label("%s   (%d volte)" % [r.forgia.nome(i), int(r.forgia.usi.get(i, 0))], 21, r.forgia.colore(r.forgia.posti[i]).lightened(0.3)))
 	var b := UI.vbox([UI.label("Il Re che hai creato", 28, UI.GOLD, true)], 8)
 	for id in r.SIGILLI:
 		var k: String = r.sigilli.get(id, "")

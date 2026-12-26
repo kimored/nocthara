@@ -66,12 +66,17 @@ func _schermo(s, r) -> void:
 	match str(s.name).rstrip("0123456789@"):
 		"scelta":
 			var i := 0
+			if not s.args.has("bottone") and s.args.carte[0].t != "SPEZZA":
+				i = randi() % s.args.carte.size()
 			if s.args.carte[0].t == "SPEZZA":
 				i = {"spezza": 0, "assorbi": 1}.get(o.sigilli, randi() % 2)
 			s.close()
 			s.args.cb.call(i)
 		"forgia":
-			assert(s.args.run.forgia.posti.all(func(q): return q.t == "" or q.t in s.args.run.forgia.avute))
+			var F = s.args.run.forgia
+			if s.args.get("nuovo", "") != "":
+				var v: Array = F.posti.keys().filter(func(a): return F.posti[a] == "")
+				F.metti(v[0] if v.size() else F.posti.keys()[randi() % 3], s.args.nuovo)
 			s.close()
 		"esito":
 			giro += 1
@@ -198,15 +203,34 @@ func _scene(r) -> void:
 	var trova := func(T: String) -> int: return L.rooms.filter(func(q): return q.tipo == T)[0].id
 	await _f("1_intro")
 	_via()
+	r._primo()
+	await _f("1b_primo")
+	_via()
+	r.forgia.prendi("scoppio")
+	r.forgia.metti("attacco", "scoppio")
 	await _f("2_forgia_stanza")
 	r.player.inv = 999
 	_la(r, L.soglia(0, 0, -2.0))
 	await _f("3_porta_trono")
-	for T in ["contro", "sangue", "veleno"]:
-		r.forgia.prendi(T)
-	r.apri_forgia("contro")
+	r.forgia.prendi("veleno", 2)
+	r.apri_forgia("veleno")
+	await _f("4_dove")
+	Game.stack[-1].close()
+	r.forgia.metti("schivata", "veleno")
+	r.apri_forgia()
 	await _f("4_forgia")
 	_via()
+	for q in L.rooms:
+		if q.id > 1:
+			r.lotta = -1
+			r.seal = -1
+			_la(r, q.c + Vector3(2, 0, 2))
+			await _f("stanza_%d_%s_%s" % [q.id, q.amb.st, q.nome.replace(" ", "")], 25)
+			for e in r.enemies.duplicate():
+				r._dormi(e.room)
+	r.lotta = -1
+	r.seal = -1
+	r._porte()
 	var s: int = trova.call("sigillo")
 	_la(r, L.rooms[s].c + Vector3(3, 0, 3))
 	await _f("5_sigillo", 30)

@@ -29,12 +29,13 @@ func _carta(i: int, c: Dictionary) -> Control:
 	var t := UI.label(c.t, 32, Color(c.c).lightened(0.3), true)
 	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	v.add_child(t)
-	var r := UI.label(c.r, 22, UI.TXT, false, true)
-	r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	r.custom_minimum_size = Vector2(430, 130)
-	v.add_child(r)
+	for q in c.get("righe", [[c.get("r", ""), UI.TXT]]):
+		var r := UI.label(q[0], 22, q[1], false, true)
+		r.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		r.custom_minimum_size = Vector2(args.get("largo", 430), 130 if not c.has("righe") else 0)
+		v.add_child(r)
 	if not args.has("bottone"):
-		var b := UI.button({"SPEZZA": "Spezza", "ASSORBI": "Assorbi"}.get(c.t, "Prendi"), func(): close(); args.cb.call(i), 300, 28)
+		var b := UI.button(c.get("b", "Prendi"), func(): close(); args.cb.call(i), 300, 28)
 		b.size_flags_horizontal = SIZE_SHRINK_CENTER
 		v.add_child(b)
 	return UI.panel(v, "tip", 24)
