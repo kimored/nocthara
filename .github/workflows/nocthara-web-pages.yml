@@ -42,6 +42,7 @@ jobs:
           python3 nocthara/prepare_web.py web-build
           mkdir -p dist/web
           godot --headless --path web-build --import
+          echo "=== STARTING WEB EXPORT ==="
           godot --headless --path web-build --export-release "Web" "$PWD/dist/web/index.html"
           ls -lh dist/web/
       - name: Upload Pages artifact

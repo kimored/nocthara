@@ -15,8 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / "nocthara"
 DST = Path(sys.argv[1]) if len(sys.argv) > 1 else ROOT / "web-build"
 
-WEB_PRESET = """
-[preset.2]
+WEB_PRESET = """[preset.0]
 
 name="Web"
 platform="Web"
@@ -25,7 +24,7 @@ advanced_options=false
 dedicated_server=false
 custom_features=""
 export_filter="all_resources"
-include_filter=""
+include_filter="*.json"
 exclude_filter="tests/*,*.md,*.py"
 export_path="../dist/web/index.html"
 patches=PackedStringArray()
@@ -36,7 +35,7 @@ encrypt_pck=false
 encrypt_directory=false
 script_export_mode=2
 
-[preset.2.options]
+[preset.0.options]
 
 custom_template/debug=""
 custom_template/release=""
@@ -125,9 +124,9 @@ def main() -> None:
     txt = txt.replace("lights_and_shadows/positional_shadow/atlas_size.mobile=1024", "lights_and_shadows/positional_shadow/atlas_size.mobile=512")
     pg.write_text(txt, encoding="utf-8")
 
-    # 2. Aggiunge preset Web single-thread + PWA a export_presets.cfg
+    # 2. Scrive SOLO [preset.0] (Web single-thread + PWA) in web-build/export_presets.cfg
     ep = DST / "export_presets.cfg"
-    ep.write_text(ep.read_text(encoding="utf-8").rstrip() + "\n" + WEB_PRESET.strip() + "\n", encoding="utf-8")
+    ep.write_text(WEB_PRESET.strip() + "\n", encoding="utf-8")
 
     # 3. Riduce texture PNG e imposta compressione lossy WebP (mode=1) per un .pck compatto su Safari iOS
     png_count = 0
