@@ -8,8 +8,8 @@ const CARDS:= [
 ]
 const BENCH_DURATION := 40.0
 const BENCH_TARGETS := [24, 24, 24, 24]
-const BENCH_LABELS := ["A1 V6", "B1 Surface120", "B2 Surface120", "A2 V6"]
-const BENCH_SURFACE := [0.0, 120.0, 120.0, 0.0]
+const BENCH_LABELS := ["A1 PBR", "B1 Arena fast", "B2 Arena fast", "A2 PBR"]
+const BENCH_MATERIAL := [false, true, true, false]
 const BENCH_SCALES := [0.73, 0.73, 0.73, 0.73]
 const BENCH_TICKS := [60, 60, 60, 60]
 const GOALS:= ["Elimina 12 guardie", "Abbatti l'arciere prima del terzo tiro", "Schiva 2 colpi del colosso"]
@@ -98,6 +98,8 @@ var phase_spawn_peak := 0.0
 var v8_gpu: Array = [[],[],[],[]]
 var v10_hz: Array = [[],[],[],[]]
 var v10_120 := [0,0,0,0]
+var v11_materials: Array = []
+var v11_cache := {}
 var v8_phys: Array = [[],[],[],[]]
 var v8_render: Array = [[],[],[],[]]
 var v8_process: Array = [[],[],[],[]]
@@ -275,6 +277,12 @@ func begin_trial() -> void:
 	# Stabilize lighting before the timer starts; no allocations from changing scale.
 	_shadows()
 	VFX.time_reset()
+	prepare_arena_materials()
+	# Warm both shader variants before starting the timer.
+	set_arena_fast(true)
+	for i in 12: await get_tree().process_frame
+	set_arena_fast(false)
+	for i in 12: await get_tree().process_frame
 	pipe_base = pipeline_counts()
 	launch()
 	if "--orda-ui-test" in OS.get_cmdline_user_args() and OS.has_feature("editor"): test_settings.call_deferred()
@@ -380,6 +388,37 @@ func _physics_process(dt: float) -> void:
 	if elapsed >= BENCH_DURATION:
 		finish(true)
 
+# Collect only arena meshes. Player, weapons, enemies and VFX remain unchanged.
+func prepare_arena_materials() -> void:
+	var arena := get_node_or_null("Mondo")
+	if arena == null: return
+	var variant_floor := load("res://shaders/floor_fast_v11.gdshader") as Shader
+	var variant_env := load("res://shaders/env_v11.gdshader") as Shader
+	for node in arena.get_children():
+		if not node is GeometryInstance3D: continue
+		var original = node.material_override
+		if not original is ShaderMaterial or original.shader == null: continue
+		var path: String = original.shader.resource_path
+		if not path.ends_with("/floor_fast.gdshader") and not path.ends_with("/env.gdshader"): continue
+		var id: int = original.get_instance_id()
+		if not v11_cache.has(id):
+			var fast := ShaderMaterial.new()
+			fast.shader = variant_floor if path.ends_with("/floor_fast.gdshader") else variant_env
+			# Shared material instances preserve batching and the existing per-prop settings.
+			var params := ["t_col","t_orm","t_nrm","tile","wet","dirt_amt","bright"] if path.ends_with("/floor_fast.gdshader") else ["t_col","t_orm","t_nrm","t_emi","bright","deep","emi_mul","occlude","moss","moss_col"]
+			for key in params:
+				var value = original.get_shader_parameter(key)
+				if value != null: fast.set_shader_parameter(key, value)
+			v11_cache[id] = fast
+		v11_materials.append([node, original, v11_cache[id]])
+	print("V11 arena geometry ", v11_materials.size(), " materials ", v11_cache.size())
+	assert(v11_materials.size() > 0)
+
+func set_arena_fast(active: bool) -> void:
+	for entry in v11_materials:
+		if is_instance_valid(entry[0]):
+			entry[0].material_override = entry[2] if active else entry[1]
+
 func apply_benchmark_phase(p: int) -> void:
 	v8_current = p
 	bench_phase = p
@@ -389,8 +428,8 @@ func apply_benchmark_phase(p: int) -> void:
 	v8_probe = 0.0
 	# One change at each boundary; warmup frames are excluded from comparisons.
 	Engine.physics_ticks_per_second = BENCH_TICKS[p]
-	if p == 0 or BENCH_SURFACE[p] != BENCH_SURFACE[p - 1]:
-		Settings.v10_surface_hint(BENCH_SURFACE[p])
+	if p == 0 or BENCH_MATERIAL[p] != BENCH_MATERIAL[p - 1]:
+		set_arena_fast(BENCH_MATERIAL[p])
 	if not is_equal_approx(get_viewport().scaling_3d_scale, BENCH_SCALES[p]):
 		get_viewport().scaling_3d_scale = BENCH_SCALES[p]
 	player.cds.clear()
@@ -414,7 +453,7 @@ func apply_benchmark_phase(p: int) -> void:
 			e.dmg *= 0.25
 			e.max_hp *= 3.0
 			e.hp = e.max_hp
-	print("V10 phase ", p, " scale ", get_viewport().scaling_3d_scale, " ticks ", Engine.physics_ticks_per_second, " mobs ", enemies.size())
+	print("V11 phase ", p, " scale ", get_viewport().scaling_3d_scale, " ticks ", Engine.physics_ticks_per_second, " mobs ", enemies.size())
 
 func _process(dt: float) -> void:
 	super(dt)
@@ -580,7 +619,7 @@ func finish(win: bool) -> void:
 	playing = false
 	over = true
 	Hub.bot.clear()
-	Settings.v10_surface_hint(0.0)
+	set_arena_fast(false)
 	Engine.physics_ticks_per_second = v8_baseline_ticks
 	get_viewport().scaling_3d_scale = v8_baseline_scale
 	report = "40 s | 24 mob | Scala 73% | Fisica 60 Hz | 2 s warmup/fase"
@@ -588,7 +627,7 @@ func finish(win: bool) -> void:
 		var a: Array = bench_frames[i]
 		report += "\n%s | %.1f FPS | P99 %.1f ms | Mob %.1f" % [BENCH_LABELS[i], average_fps(a), percentile(a,0.99), sample_mean(v8_mobs[i])]
 		report += "\nGPU %.1f | Fis %.1f | Display %.0f-%.0f Hz (%d%% a 120) | Stalli %d" % [sample_mean(v8_gpu[i]),sample_mean(v8_phys[i]),float(v10_hz[i].min()) if not v10_hz[i].is_empty() else 0.0,float(v10_hz[i].max()) if not v10_hz[i].is_empty() else 0.0,roundi(100.0*v10_120[i]/maxi(1,v10_hz[i].size())),v8_stall[i]]
-	report += "\nA: richiesta finestra | B: finestra + Surface | Cap %d" % int(Settings.v.fps)
+	report += "\nA: PBR originale | B: luci arena ottimizzate | Cap %d" % int(Settings.v.fps)
 	print("ORDA end ", win, " ", stat.t, " ", report)
 	present(true)
 
@@ -625,7 +664,7 @@ func present(final: bool) -> void:
 	column.alignment = BoxContainer.ALIGNMENT_CENTER
 	panel.add_child(column)
 	panel.theme = UI.theme()
-	var title:= "DIAGNOSI V10" if final else "SCEGLI UN POTERE"
+	var title:= "DIAGNOSI V11" if final else "SCEGLI UN POTERE"
 	var subtitle: String = report if final else ("Obiettivo riuscito   +10% vita" if success else "Obiettivo mancato") + "\nProssima ondata   " + GOALS[stage + 1]
 	for l in [UI.label(title, 62, UI.GOLD, true), UI.label(subtitle, 25, UI.TXT)]:
 		l.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -684,7 +723,7 @@ func draw_trial() -> void:
 	var gold:= Color("ffd36a")
 	var aqua:= Color("65e6ed")
 	var remaining := maxi(0, ceili(BENCH_DURATION - elapsed))
-	var line := "TEST V10    %02ds     %d/%d FPS" % [remaining, Engine.get_frames_per_second(), int(Settings.v.fps)]
+	var line := "TEST V11    %02ds     %d/%d FPS" % [remaining, Engine.get_frames_per_second(), int(Settings.v.fps)]
 	var detail := "%s | %d mob | test automatico" % [BENCH_LABELS[bench_phase], enemies.size()]
 	overlay.draw_rect(Rect2(mid - 360, 26, 720, 94), Color(0.035, 0.015, 0.07, 0.86))
 	overlay.draw_string(UI.bold(), Vector2(mid - 355, 63), line, HORIZONTAL_ALIGNMENT_CENTER, 710, 29, gold)

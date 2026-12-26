@@ -124,33 +124,3 @@ func request_android_refresh(cap: int) -> void:
 				field.setFloat(attrs, float(cap))
 				window.setAttributes(attrs)
 	activity.runOnUiThread(runtime.createRunnableFromGodotCallable(cb))
-
-# Android 11+: hint the actual Vulkan SurfaceView, not only the window.
-# Called on the Android UI thread; older Android versions retain window hints.
-func _request_surface_rate(view, cap: float, depth := 0) -> bool:
-	if view == null or depth > 12: return false
-	if view.has_java_method("getHolder"):
-		var holder = view.getHolder()
-		if holder != null:
-			var surface = holder.getSurface()
-			if surface != null and surface.has_java_method("setFrameRate") and surface.isValid():
-				surface.setFrameRate(cap, 0)
-				return true
-	if view.has_java_method("getChildCount") and view.has_java_method("getChildAt"):
-		for i in mini(int(view.getChildCount()), 32):
-			if _request_surface_rate(view.getChildAt(i), cap, depth + 1): return true
-	return false
-
-func v10_surface_hint(cap: float) -> void:
-	if not Engine.has_singleton("AndroidRuntime"): return
-	var runtime = Engine.get_singleton("AndroidRuntime")
-	var activity = runtime.getActivity()
-	if activity == null: return
-	var cb := func():
-		var window = activity.getWindow()
-		if window == null: return
-		var decor = window.getDecorView()
-		if decor != null:
-			var ok := _request_surface_rate(decor, cap)
-			print("V10 surface vote ", cap, " applied ", ok)
-	activity.runOnUiThread(runtime.createRunnableFromGodotCallable(cb))
