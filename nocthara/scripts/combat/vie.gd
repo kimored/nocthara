@@ -100,25 +100,65 @@ static func salva(id:String,b:Dictionary) -> void:
 	if "--test-suite" not in OS.get_cmdline_user_args():
 		Profile.save_game()
 
+# Ordine esplicito, indipendente dall'ordine del catalogo. Ogni via parte da una tecnica gratuita.
+const RAMI := {
+	"pugnali":[["shadowstep","veil","clone","eclipse"],["knives","venom","mark","dominion"],["bladedance","smoke","flashcut","chain","judgement"]],
+	"katana":[["kat0","kat7","kat9","kat3"],["kat1","kat4","kat2","kat10"],["kat8","kat5","kat6","kat11"]],
+	"falce":[["fal0","fal7","fal9","fal3"],["fal1","fal4","fal8","fal10"],["fal2","fal6","fal5","fal11"]],
+	"shuriken":[["shu0","shu4","shu9","shu3"],["shu1","shu6","shu2","shu10"],["shu7","shu5","shu8","shu11"]],
+	"mago":[["mag0","mag1","mag2","mag3"],["mag4","mag5","mag6","mag10"],["mag7","mag8","mag9","mag11"]]
+}
+const NOMI := {
+	"pugnali":["Ombra","Veleno","Lame"],"katana":["Duello","Raffica","Controllo"],
+	"falce":["Furia","Tempesta","Impatto"],"shuriken":["Vortice","Caccia","Trappole"],
+	"mago":["Fuoco","Ghiaccio","Fulmine"]
+}
 static func rami(id:String) -> Array:
+	return RAMI[id]
+
+static func percorso(id:String,j:int) -> Array:
+	var a:Array=RAMI[id][j].duplicate()
+	a.insert(2,"ritmo"+str(j))
+	# La prima finale è in dotazione. Il suo apice ne aumenta il danno.
+	if j==0: a[-1]="apice"
+	return a
+
+static func possiede(id:String,b:Dictionary,k:String) -> bool:
 	var d:=LivingDB.discipline(id)
-	var branches:=[[],[],[]]
-	for i in d.skills.size():
-		var j:int=int(i/3.0) if id=="mago" else i%3
-		branches[j].append(d.skills[i])
-	for i in 3: branches[i].append(d.ults[i])
-	return branches
+	return k in d.starters or k==d.ults[0] or k in b.acquisti
+
+static func requisito(id:String,b:Dictionary,k:String) -> String:
+	if possiede(id,b,k): return ""
+	for j in 3:
+		var a:=percorso(id,j)
+		if k not in a: continue
+		# I due nodi gemelli delle Lame sono paralleli.
+		for i in a.find(k):
+			if i==3 and a.size()==6 and k==a[4]: continue
+			if not possiede(id,b,a[i]): return a[i]
+	return ""
 
 static func prezzo(id:String,b:Dictionary,k:String) -> int:
-	var d:=LivingDB.discipline(id)
-	if k in d.starters or k==d.ults[0] or k in b.acquisti: return 0
-	for ramo in rami(id):
-		var i:int=ramo.find(k)
-		if i<0: continue
-		for j in i:
-			if ramo[j] not in d.starters and ramo[j] not in b.acquisti: return -1
-		return 90 if k in d.ults else 30+15*i
+	if possiede(id,b,k): return 0
+	if requisito(id,b,k)!="": return -1
+	for j in 3:
+		var a:=percorso(id,j)
+		if k in a:
+			if k==a[-1]: return 90
+			if k==a[1]: return 30
+			return 45 if k==a[2] else 60
 	return -1
+
+static func fattori(id:String,k:String) -> Vector2:
+	var acquisti:Array=Profile.d.get("vie",{}).get(id,{}).get("acquisti",[])
+	if not RAMI.has(id) or acquisti.is_empty(): return Vector2.ONE
+	for j in 3:
+		var a:Array=RAMI[id][j]
+		if k not in a: continue
+		if k==a[-1]:
+			return Vector2(1.2,1) if j==0 and "apice" in acquisti else Vector2.ONE
+		if "ritmo"+str(j) in acquisti: return Vector2(1,.9)
+	return Vector2.ONE
 
 var clock:=0.0
 var ready_at:={}

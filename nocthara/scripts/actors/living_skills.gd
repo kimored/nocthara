@@ -78,7 +78,9 @@ func val(id: String) -> Dictionary:
 	if p.get("modifiers") != null:
 		v.mult = float(v.mult) * p.modifiers.dmg_bonus(id)
 		base_cd *= p.modifiers.cd_mult(id)
-	v.cd = base_cd
+	var fattori:=preload("res://scripts/combat/vie.gd").fattori(str(p.get("stile")),id)
+	v.mult = float(v.mult) * fattori.x
+	v.cd = base_cd * fattori.y
 	return v
 
 func cooldown(id: String) -> float:

@@ -643,7 +643,12 @@ func _vie(p:Duellante,mobs:Array) -> void:
 		p.via.schiva(p)
 		_assert(p.buffs.has(v.DODGE[id][0]),"Schivata "+id)
 		var b:Dictionary=v.build_for(id)
-		for ramo in v.rami(id):
+		for j in 3:
+			var ramo:Array=v.rami(id)[j]
+			_assert(ramo[0] in LivingDB.discipline(id).starters,"Radice gratuita")
+			for k in v.percorso(id,j):
+				_assert(v.prezzo(id,b,k)>=0,"Percorso "+k)
+				b.acquisti.append(k)
 			for k in ramo:
 				_assert(v.prezzo(id,b,k)>=0,"Nodo bloccato "+k)
 				_assert(v.SK.has(k) and v.descr(k).length()>10,"Voce assente "+k)
@@ -687,11 +692,33 @@ func _vie(p:Duellante,mobs:Array) -> void:
 	Profile.d.vie={}
 	Profile.d.eclipse_shards=1000
 	var sc:=Game.open("spedizione_setup")
+	sc.set_anchors_preset(Control.PRESET_TOP_LEFT)
+	for id in LivingDB.disciplines():
+		sc.size=Vector2(1920,1080)
+		sc.call("cambia",id)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var board:Control=sc.find_child("Albero",true,false)
+		_assert(board!=null and board.get_child_count()==(16 if id=="pugnali" else 15),"Numero nodi "+id)
+		print("Albero ",id," ",board.get_global_rect())
+		_assert(board.size.x>=920 and board.size.y>=740,"Spazio albero "+id)
+		for a in board.get_children():
+			_assert(board.get_global_rect().encloses(a.get_global_rect()),"Nodo fuori bordo "+a.name)
+			for other in board.get_children():
+				if a!=other: _assert(not a.get_rect().intersects(other.get_rect()),"Nodi sovrapposti "+a.name)
 	sc.call("cambia","mago")
-	for pair in [["mag1",1],["mag2",2]]:
+	_assert(v.prezzo("mago",sc.get("b"),"mag2")==-1,"Salto di livello")
+	p.scegli("mago",true)
+	var cd_base:float=p.skills.cooldown("mag1")
+	var base_ult:float=p.skills.val("mag3").mult
+	for pair in [["mag1",1],["ritmo0",-1],["mag2",2],["apice",-1]]:
 		sc.call("scegli",pair[0])
 		sc.call("compra")
-		sc.call("equip",pair[1])
+		if pair[1]>=0: sc.call("equip",pair[1])
+	_assert(is_equal_approx(p.skills.cooldown("mag1"),cd_base*.9),"Ricarica di ramo")
+	_assert(is_equal_approx(p.skills.val("mag3").mult,base_ult*1.2),"Apice")
+	_assert(Profile.d.eclipse_shards==775,"Costo dei nodi")
+	_assert(v.prezzo("mago",{"acquisti":["mag2"]},"mag2")==0,"Acquisto precedente conservato")
 	_assert(v.partenza("mago").via_slots==["mag0","mag1","mag2"],"Salvataggio albero")
 	sc.call("cambia","katana")
 	sc.call("cambia","mago")
