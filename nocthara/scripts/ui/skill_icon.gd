@@ -74,6 +74,10 @@ func _draw() -> void:
 		draw_texture_rect(UI.tex("ring_big" if action == "ult" else "ring"), Rect2(-size * .06, size * 1.12), false, Color(1, 1, 1, 1) if id != "" else Color(1, 1, 1, .4))
 	else:
 		draw_texture_rect(UI.tex("hud_slot_h" if action == "ult" else "hud_slot"), Rect2(-size * .07, size * 1.14), false)
+	if Run.cur and Run.cur.player is Duellante and last_cd<=0.0 and id!="":
+		var e:Enemy=Run.cur.player.target
+		if is_instance_valid(e) and not e.dead and ((action=="ult" and e.st.has("rotto")) or (id=="kat0" and e.st.has("sigillo")) or (id=="shu0" and e.st.has("rete")) or (e.st.has("fragile") and LivingDB.skill_element(id) in ["fulmine","fuoco"])):
+			draw_arc(size*.5,size.x*.52,0,TAU,48,Color("ffe587"),4,true)
 	var f := UI.bold()
 	if action == "ult" and Run.cur and Run.cur.player and not bool(Run.cur.player.get("armory_mode")) and float(Run.cur.player.get("ult_charge")) < 99.5:
 		var pct := "%d%%" % int(Run.cur.player.get("ult_charge"))

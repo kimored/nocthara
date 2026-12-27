@@ -52,7 +52,7 @@ static func skill_name(id: String) -> String:
 	return id
 
 func use(id: String, dir: Vector3) -> bool:
-	if id == "" or not DB.skills.has(id):
+	if p.st.has("silenzio") or id == "" or not DB.skills.has(id):
 		return false
 	var ult := is_ult(id)
 	# In spedizione l'Ultimate si carica combattendo; in Armeria è libera sul cooldown.
@@ -82,12 +82,8 @@ func val(id: String) -> Dictionary:
 	return v
 
 func cooldown(id: String) -> float:
-	var c := super(id)
-	if Run.cur and Run.cur.has_method("ricarica"):
-		c *= float(Run.cur.call("ricarica"))
-	if p.get("modifiers") != null:
-		c *= p.modifiers.cd_mult(id)
-	return c
+	# PlayerSkills.cooldown passa già da val(), inclusi sigilli e Forgia.
+	return super(id)
 
 # ==============================================================================
 # KATANA — Iaido, Raffica Lunare, Contrattacco Attivo, Giudizio della Luna
@@ -922,7 +918,7 @@ func _fal7(_v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	var c:=Color("ff50b8")
 	var ev := func():
 		if p.stile!="falce": return
-		p.buff("fal_rage",7.0)
+		# La coppia rischio / vampa parte al lancio.
 		p.heal(p.max_hp*.20)
 		VFX.at(2,VFX.fx.bind("frenzy",p.global_position,d,1.3))
 		VFX.at(2,VFX.ring.bind(p.global_position,5.2,c,.38))
@@ -995,7 +991,7 @@ func _fal10(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	Audio.play("ult",p.global_position,.85)
 	var ev := func():
 		if p.stile!="falce": return
-		p.buff("fal_rage",5.5)
+		# Il temporale ora applica Conduttore.
 		VFX.at(2,VFX.fx.bind("eclipse",p.global_position,d,.8))
 		var hurr_tick := func(_f):
 			if p.dead or p.stile!="falce": return
@@ -1156,6 +1152,14 @@ func _shu1(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 				state_box[1]=hit_list
 				e=p.nearest(last,v.rng,Vector3.ZERO,360,hit_list)
 			if not e:
+				if state_box[2] in [6,5] and hit_list.size()==1:
+					var solo:Enemy=hit_list[0]
+					if is_instance_valid(solo) and not solo.dead and p.flat_to(solo.global_position).length()<=v.rng+1.0 and not Run.cur.layout.muro(p.global_position,solo.global_position):
+						var side:=d.rotated(Vector3.UP,PI/2 if state_box[2]==6 else -PI/2)
+						Run.cur.call("lancia_shuriken",solo.center()+side*1.6,-side,1.6,.08,1.4,4.0)
+						p.deal(solo,v.mult*.65,{"src":"shu1","type":"phys"})
+						state_box[2]-=1
+						return
 				if state_box[2]==7:
 					Run.cur.call("lancia_shuriken",last,d,10.5,.28,2.0,5.0)
 					VFX.at(2,VFX.beam.bind(last,last+d*10.5,.38,c,.26))

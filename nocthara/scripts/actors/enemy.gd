@@ -121,6 +121,7 @@ func _physics_step(dt: float) -> void:
 		rig.visible = true
 		rig.set_process(true)
 	_tick_status(dt)
+	if not dead and p is Duellante: tattica(dt)
 	if dead:
 		return
 	st_t -= dt
@@ -267,7 +268,7 @@ func _circle(d: Vector3, L: float) -> Vector3:
 	return (n.cross(Vector3.UP) * circ * 0.55 + n * clampf((L - want) * 0.7, -1, 1)) * spd * 0.62
 
 func _move(mv: Vector3, dt: float) -> void:
-	mv *= speed_mult()
+	mv *= speed_mult()*(1.25 if st.has("rabbia") else 1.0)
 	var guard := Settings.mobile and id == "skeleton"
 	if state == S.ATTACK or is_boss:
 		v5_separation = Vector3.ZERO
@@ -373,6 +374,8 @@ func _attack_tick(dt: float, p: Player, d: Vector3, L: float) -> void:
 		set_state(S.CHASE)
 
 func out_dmg(m: float) -> float:
+	if st.has("comando"): m*=1.15
+	if st.has("vendetta") or st.has("rabbia"): m*=1.25
 	if st.has("ira"):
 		m *= 1.0 + st.ira.v
 	if st.has("fiacco"):
@@ -382,7 +385,7 @@ func fx_of(a: Dictionary) -> Dictionary:
 	var f: Dictionary = a.get("fx", {}).duplicate()
 	if elite == "blazing":
 		f.burn = 1
-	return {"fx": f, "lv": lv, "ostile":true}
+	return {"fx": f, "lv": lv, "ostile":true,"mostro":id,"mutismo":affisso=="Silenzioso"}
 
 func _strike(a: Dictionary) -> void:
 	Run.cur.call("strike", self, a, player().hp)
@@ -393,7 +396,7 @@ func _strike(a: Dictionary) -> void:
 		var n:= int(a.get("count", 1))
 		var dr:= d.normalized() if not p.hidden() else fwd()
 		for i in n:
-			Projectile.fire(self, center() + dr * (radius + 0.3), dr.rotated(Vector3.UP, (i - (n - 1) * 0.5) * 0.26), {"kind": a.proj, "spd": a.spd, "life": 1.6, "dmg": out_dmg(a.m), "r": 0.28 if a.proj == "arrow" else 0.4, "col": {"void": Color(0.6, 0.2, 1), "fire": Color(1, 0.4, 0.1), "web": Color(0.7, 0.9, 0.7)}.get(a.proj, Color.WHITE), "fx": o.fx, "ostile":true, "type": "phys" if a.proj == "arrow" else "magic", "lv": lv, "home": a.get("home", 0.0)})
+			Projectile.fire(self, center() + dr * (radius + 0.3), dr.rotated(Vector3.UP, (i - (n - 1) * 0.5) * 0.26), {"kind": a.proj, "spd": a.spd, "life": 1.6, "dmg": out_dmg(a.m), "r": 0.28 if a.proj == "arrow" else 0.4, "col": {"void": Color(0.6, 0.2, 1), "fire": Color(1, 0.4, 0.1), "web": Color(0.7, 0.9, 0.7)}.get(a.proj, Color.WHITE), "fx": o.fx, "ostile":true,"mostro":id,"mutismo":affisso=="Silenzioso", "type": "phys" if a.proj == "arrow" else "magic", "lv": lv, "home": a.get("home", 0.0)})
 		Audio.play("bow" if a.proj == "arrow" else "cast", global_position)
 	elif a.has("aoe"):
 		Run.cur.hazard_blast(atk.aim, a.aoe, out_dmg(a.m), o)
@@ -418,8 +421,13 @@ func interrupt() -> void:
 		Run.cur.free_token(self)
 
 func stun(t: float) -> void:
-	if dead or is_boss:
+	if dead or anti_stun>0: return
+	if is_boss:
+		add_status("fessura",2.0)
+		anti_stun=6.0
 		return
+	if id=="golem": t*=.5
+	anti_stun=t+2.0
 	if poise > 50:
 		t *= 0.5
 	interrupt()
@@ -432,16 +440,24 @@ func hurt(n: float, o: Dictionary) -> float:
 	var ty: String = o.type
 	n *= 1.0 - R.get(ty, 0.0) if ty != "phys" or not R.has("phys") else 1.0 - R.phys
 	if ty == "phys":
-		n *= 1.0 - def_ / (def_ + 60.0 * DB.growth(o.lv))
+		var dif:=def_
+		if o.src in ["atk","dash_atk"] and player().buffs.has("luna"): dif*=.6
+		n *= 1.0 - dif / (dif + 60.0 * DB.growth(o.lv))
 	if elite == "shade" and not o.back:
 		n *= 0.65
 	if untargetable:
 		return 0
 	if o.src != "dot":
-		if st.has("breccia"):
-			n *= 1.0 + st.breccia.v
-		if st.has("scossa"):
-			n *= 1.0 + st.scossa.v
+		if id=="skeleton" and state==S.ATTACK and not o.back and not st.has("rotto"): n*=.5
+		if id=="knight" and o.crit and not st.has("rotto"): n*=.78
+		if st.has("scorta"): n*=.8
+		var extra:=.3 if st.has("mark") else 0.0
+		if st.has("breccia"): extra+=st.breccia.v
+		if st.has("scossa"): extra+=st.scossa.v
+		if st.has("fessura"): extra+=.08
+		n*=1.35 if st.has("rotto") else 1.0+minf(extra,.35)
+		if guardia() and player() is Duellante:
+			sbilancia(6.0+(8 if o.crit else 0)+(5 if o.back else 0)+(9 if o.kb>=3 else 0)+minf(20,100*n/max_hp))
 	if shield > 0:
 		var a:= minf(shield, n * 0.8)
 		shield -= a
@@ -499,6 +515,7 @@ func _dot(k: String, s: Dictionary) -> void:
 	var p:= player()
 	var n: float = s.dps * 0.5 * (s.get("stacks", 1)) * (1.0 - R.get(k, 0.0))
 	var c:= false
+	if k=="poison" and p.buffs.has("tossina"): n*=1.25
 	if k == "poison":
 		VFX.burst("poison", center(), Vector3.UP, null, 0.7)
 		if p.s.get("poison_energy", 0) > 0:
@@ -515,6 +532,15 @@ func die(o: Dictionary) -> void:
 		return
 	var p:= player()
 	dead = true
+	for a in Run.cur.enemies:
+		if not a.dead and a.affisso=="Vendicativo" and a.global_position.distance_squared_to(global_position)<49: a.add_status("vendetta",4)
+	if affisso=="Instabile":
+		Run.cur.hazard(global_position,3.0,dmg*1.25,1.2,{"lv":lv,"col":Color("ff634d")})
+	if affisso=="Maledetto":
+		var q0:=global_position
+		VFX.field(q0,3.0,Color("b078ff"),3.0)
+		p.skills.fields.append({"pos":q0,"r":3.0,"t":3.0,"tick":.01,"every":.35,"fn":func(_f):
+			if p.global_position.distance_to(q0)<3: p.add_status("slow",.55,{"v":.35})})
 	hp = 0
 	interrupt()
 	Run.cur.free_token(self)
@@ -571,3 +597,76 @@ func _death_fx(o: Dictionary) -> void:
 	tw.tween_callback(func (): VFX.burst("wisp", global_position + Vector3.UP * 0.3))
 	tw.tween_method(func (x): rig.param("dissolve", x), 0.0, 1.0, 0.5 if shadow or crowd else 0.9)
 	tw.tween_callback(func (): if is_instance_valid(Run.cur): Run.cur.call("release_enemy", self))
+
+const AFFISSI := {
+	"Elusivo":"Elusione +15 punti. Colpisci alle spalle.",
+	"Vendicativo":"Quando un alleato vicino muore infligge +25% danni per 4 s.",
+	"Corazzato":"Perde il 30% di Equilibrio in meno.",
+	"Silenzioso":"I suoi colpi bloccano le abilità per 1,3 s. Immunità successiva.",
+	"Purificatore":"Rimuove un malus ogni 8 s, esclusa la rottura.",
+	"Berserker":"Sotto il 30% di vita guadagna +25% danni e movimento.",
+	"Protettore":"Danni diretti subiti dagli alleati entro 5 m −20%.",
+	"Maledetto":"Alla morte lascia una zona che rallenta per 3 s.",
+	"Instabile":"Esplode dopo 1,2 s. Esci dal cerchio.",
+	"Vampirico":"I colpi in mischia rubano vita."
+}
+const RUOLI := {"skeleton":"Scudo alzato durante la preparazione. Aggira la guardia.","archer":"Riduce la precisione per 2,5 s.","spider":"La tela annulla l’elusione innata.","corrupted":"Rafforza gli alleati vicini del 15%.","hound":"Elusivo durante la corsa.","knight":"Resiste ai critici finché ha Equilibrio.","mage":"Ritarda di 0,6 s le abilità in ricarica.","specter":"Riduce la probabilità di critico.","golem":"Resiste agli stordimenti.","demon":"I colpi provocano ustioni."}
+var equilibrio:=100.0
+var mini:=false
+var affisso:=""
+var ricariche:={}
+var pulse:=0.0
+var clean:=8.0
+var tregua:=0.0
+var anti_stun:=0.0
+var era:=0
+func nuova_guardia() -> void:
+	equilibrio=100
+	mini=false
+	affisso=""
+	ricariche.clear()
+	pulse=0
+	clean=8
+	tregua=0
+	anti_stun=0
+	era+=1
+
+func assegna_affisso(seed_:int) -> void:
+	if elite!="":
+		affisso="Vampirico" if elite=="vampire" else AFFISSI.keys()[seed_%9]
+
+func guardia() -> bool:
+	return is_boss or mini or elite!="" or id in ["knight","golem"]
+
+func sbilancia(valore:float) -> void:
+	if dead or not guardia() or tregua>0 or untargetable or st.has("rotto"): return
+	equilibrio=maxf(0,equilibrio-valore*(.7 if affisso=="Corazzato" else 1.0)*(.38 if is_boss else (.7 if mini else 1.0)))
+	if equilibrio>0: return
+	var durata:=2.0 if is_boss else (2.5 if mini else 3.0)
+	add_status("rotto",durata)
+	tregua=durata+3
+	Run.cur.popup(center(),"GUARDIA ROTTA",Color("ffcc79"),.94)
+	VFX.ring(global_position,2.1,Color("ffc573"))
+	if has_method("apri"): call("apri",durata)
+
+func tattica(dt:float) -> void:
+	tregua=maxf(0,tregua-dt)
+	anti_stun=maxf(0,anti_stun-dt)
+	if equilibrio<=0 and not st.has("rotto"): equilibrio=100
+	if affisso=="Purificatore":
+		clean-=dt
+		if clean<=0:
+			clean=8
+			for k in st.keys():
+				if k not in ["rotto","ira","scorta","comando","vendetta","rabbia","tregua"]:
+					st.erase(k)
+					break
+	pulse-=dt
+	if pulse>0: return
+	pulse=.6
+	if affisso=="Berserker" and hp<max_hp*.3: add_status("rabbia",.85)
+	if id=="corrupted" or affisso=="Protettore":
+		for a in Run.cur.enemies:
+			if a!=self and not a.dead and global_position.distance_squared_to(a.global_position)<25:
+				if id=="corrupted": a.add_status("comando",.85)
+				if affisso=="Protettore": a.add_status("scorta",.85)

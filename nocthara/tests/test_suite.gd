@@ -150,6 +150,7 @@ func _run_all() -> void:
 
 	# Prova indipendente: il quarto colpo sposta i bersagli delle altre skill.
 	if "--test-stati" in OS.get_cmdline_user_args():
+		await _vie(p,dummies)
 		await _prova_stati(p,dummies[0])
 		await _pulisci(hud,run)
 		return
@@ -165,6 +166,11 @@ func _run_all() -> void:
 		p.armory_mode = false
 		# Combo base 4 colpi
 		for step in 4:
+			# Le abilità della disciplina precedente possono aver spostato i bersagli.
+			if disc_id in ["katana","falce"]:
+				p.aim = Vector3.FORWARD
+				for j in dummies.size():
+					dummies[j].global_position = p.global_position + Vector3.FORWARD.rotated(Vector3.UP,j*TAU/4.0)*2.5
 			p._attack(Vector3.FORWARD)
 			if disc_id in ["katana","falce","shuriken","mago"]:
 				_assert(not p.act.has("jump_h"), "Salto in combo " + disc_id)
@@ -614,7 +620,7 @@ func _prova_stati(p: Duellante, e: Enemy) -> void:
 	var pausa: Screen = Game.open("pause")
 	var t0 := p.cd_arma
 	var t1: float = e.st.ira.t
-	for i in [0,1,2,0,-1]:
+	for i in [0,1,2,3,4,0,-1]:
 		pausa.call("mostra",i)
 		for j in 4:
 			await get_tree().process_frame
@@ -626,3 +632,71 @@ func _prova_stati(p: Duellante, e: Enemy) -> void:
 	Game.back()
 	_assert(not get_tree().paused,"Ripresa")
 	print("Stati verificati. 7 profili, 36 icone, 3 schede, pool, scadenze e ricariche.")
+
+func _vie(p:Duellante,mobs:Array) -> void:
+	var v=Duellante.Vie
+	var prev:=Profile.d.duplicate(true)
+	var e:Enemy=mobs[0]
+	var count:=0
+	for id in LivingDB.disciplines():
+		p.scegli(id,true)
+		p.via.schiva(p)
+		_assert(p.buffs.has(v.DODGE[id][0]),"Schivata "+id)
+		var b:Dictionary=v.build_for(id)
+		for ramo in v.rami(id):
+			for k in ramo:
+				_assert(v.prezzo(id,b,k)>=0,"Nodo bloccato "+k)
+				_assert(v.SK.has(k) and v.descr(k).length()>10,"Voce assente "+k)
+				b.acquisti.append(k)
+				count+=1
+	_assert(count==61,"Tecniche albero")
+	_assert(v.bonus("fuoco",["mag0","mag1","mag2"])==.2 and v.bonus("fuoco",["mag0","mag4","mag7"])==0,"Specializzazione")
+	p.scegli("mago",true)
+	p.mago_elem=0
+	e.st.clear()
+	e.set_meta("liv_elem","")
+	e.untargetable=false
+	p.deal(e,.2,{"src":"atk","back":true})
+	p.deal(e,.2,{"src":"mag4","back":true})
+	_assert(p.synergies.reactions_count==1 and e.st.has("slow"),"Vapore con attacco base")
+	e.st.clear()
+	e.elite="swift"
+	e.sbilancia(101)
+	_assert(e.st.has("rotto") and not p.via.manca(p,e,"atk",false,0),"Guardia e precisione")
+	e.st.clear()
+	e.nuova_guardia()
+	_assert(p.via.manca(p,e,"atk",false,0) and p.via.manca(p,e,"atk",false,0) and not p.via.manca(p,e,"atk",false,0),"Serie di MISS")
+	_assert(not p.via.manca(p,e,"mag11",false,0) and not p.via.manca(p,e,"atk",true,0),"Finale e spalle")
+	e.elite=""
+	p.scegli("shuriken",true)
+	for a in mobs: a.untargetable=a!=e
+	e.global_position=p.global_position+Vector3.FORWARD
+	e.st.clear()
+	e.add_status("rotto",3)
+	p.act={}
+	p.control=true
+	p.aim=Vector3.FORWARD
+	var old_hp:=e.hp
+	_assert(p.skills.use("shu1",Vector3.FORWARD),"Lancio shinobi")
+	for i in 45:
+		if p.act.size(): p._run_action(1.0/60)
+		p.skills.tick(1.0/60)
+	_assert(e.hp<old_hp-1.6*p.s.atk,"Danno sul bersaglio singolo")
+	for a in mobs: a.untargetable=false
+	e.st.clear()
+	Profile.d.vie={}
+	Profile.d.eclipse_shards=1000
+	var sc:=Game.open("spedizione_setup")
+	sc.call("cambia","mago")
+	for pair in [["mag1",1],["mag2",2]]:
+		sc.call("scegli",pair[0])
+		sc.call("compra")
+		sc.call("equip",pair[1])
+	_assert(v.partenza("mago").via_slots==["mag0","mag1","mag2"],"Salvataggio albero")
+	sc.call("cambia","katana")
+	sc.call("cambia","mago")
+	_assert(sc.get("b").slots[2]=="mag2","Cambio arma")
+	await get_tree().process_frame
+	Game.back()
+	Profile.d=prev
+	print("VIE OK 61 nodi, 5 schivate, vapore, equilibrio, MISS, Shinobi singolo, albero e configurazioni")

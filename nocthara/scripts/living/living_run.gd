@@ -181,7 +181,7 @@ func build() -> void:
 	else:
 		var s0: String = str(cfg.get("starter_skill", LivingDB.discipline(disciplina).starters[0]))
 		var u0: String = str(cfg.get("starter_ult", LivingDB.discipline_ults(disciplina)[0]))
-		Profile.d.load = [s0, "", ""]
+		Profile.d.load = cfg.get("via_slots",[s0, "", ""]).duplicate()
 		Profile.d.ult = u0
 		player.ult_charge = 25.0
 	_poteri(true)
@@ -215,6 +215,12 @@ func _componi(r: int, tp: String) -> void:
 	while s.da.size() < n:
 		var k := _abitante(r)
 		s.da.insert(rng_v.randi_range(0, s.da.size()), {"k": k, "e": ""})
+	# Un ruolo speciale prende il posto di un gregario, senza aumentare la folla.
+	if tp in ["sigillo","miniboss","elite"]:
+		for q in s.da:
+			if q.e=="" and not q.get("priority",false):
+				q.k={"sigillo":"specter","miniboss":"demon","elite":"mage"}[tp]
+				break
 	s.quanti = s.da.size()
 
 func _abitante(r: int) -> String:
@@ -247,7 +253,7 @@ func assets() -> Array:
 	return o
 
 func _ospiti() -> Array:
-	return ["hound", "corrupted", "knight"].filter(func(k): return layout.rooms.any(func(r): return r.has("amb") and r.amb.has("gente") and r.amb.gente.has(k)))
+	return ["mage","specter","demon"]+["hound", "corrupted", "knight"].filter(func(k): return layout.rooms.any(func(r): return r.has("amb") and r.amb.has("gente") and r.amb.gente.has(k)))
 
 func warm() -> void:
 	super()
@@ -264,6 +270,7 @@ func prepare_pool() -> void:
 	var servono := {"skeleton|": 16, "archer|": 5, "spider|": 10, "golem|": 2, "knight|": 4, "corrupted|": 4, "skeleton|swift": 2, "golem|warded": 2, "knight|blazing": 2, "knight|warded": 3, "corrupted|swift": 2}
 	for k in _ospiti():
 		servono[k + "|"] = maxi(int(servono.get(k + "|", 0)), int(Ambienti.TETTO.get(k, 3)) + 1)
+	for special in ["mage","specter","demon"]: servono[special+"|"]=2
 	for r in state:
 		for q in state[r].da:
 			if q.e != "":
@@ -330,6 +337,7 @@ func spawn(k: String, p: Vector3, el := "", summoned := false) -> Enemy:
 	e.dmg = b[1] * (1.2 if livello_allerta() >= 3 else 1.0)
 	e.poise = b[2]
 	e.shield = b[3]
+	e.nuova_guardia()
 	e.state = Enemy.S.PATROL
 	e.st_t = 0.0
 	for x in [e.st, e.atk, e.hits, e.tele, e.cds]:
@@ -557,6 +565,7 @@ func _poteri(heal_full := false) -> void:
 	player.s.hp = b.hp * bless_hp * sig_hp * player.relics.max_hp_mult()
 	player.s.dmg = b.dmg - (0.06 if sigilli.get("lama") == "spezza" else 0.0)
 	var ratio := 1.0 if heal_full else (player.hp / maxf(player.max_hp, 1.0))
+	player.applica_via(player.s.hp)
 	player.max_hp = player.s.hp
 	player.hp = clampf(player.max_hp * ratio, 1.0, player.max_hp)
 
@@ -702,8 +711,10 @@ func _spawn_now(q: Dictionary) -> void:
 		state[q.r].da.append({"k": q.k, "e": q.e, "priority": q.get("priority", false), "altar_guard": q.get("altar_guard", false)})
 		return
 	e.room = q.r
+	e.assegna_affisso(absi(hash([int(cfg.seed),int(q.r),str(q.e),str(q.k)])))
 	if q.get("priority", false):
 		e.set_meta("priority", true)
+		e.mini = tipo(q.r)=="miniboss"
 		e.max_hp *= 1.85 if tipo(q.r) == "miniboss" else 1.45
 		e.hp = e.max_hp
 		e.rig.scale = Vector3.ONE * (1.28 if tipo(q.r) == "miniboss" else 1.15)
@@ -863,7 +874,7 @@ func _genera_carte_ricompensa(tp: String, bonus := false) -> Array:
 	if eq.size() < 3 and pool_skills.size() > 0 and tp != "tesoro":
 		for sid in _mischia(pool_skills).slice(0, 3):
 			var syn: Dictionary = (player as Duellante).synergies.synergy_hint_for_skill(sid, eq)
-			var desc := "Sblocca %s nello slot abilità %d." % [Tecniche.skill_name(sid), eq.size() + 1]
+			var desc := Duellante.Vie.SK[sid][5] as String
 			if not syn.is_empty():
 				desc += "\nSINERGIA: %s" % syn.name
 			cards.append({

@@ -7,6 +7,8 @@ const Armi := preload("res://scripts/actors/armi.gd")
 const Pose := preload("res://scripts/actors/pose.gd")
 const Tecniche := preload("res://scripts/actors/living_skills.gd")
 
+const Vie = preload("res://scripts/combat/vie.gd")
+var via := Vie.new()
 var cd_arma := 0.0
 var cd_malus := 0.0
 var finestra_arma := 0.0
@@ -60,6 +62,10 @@ func scegli(id: String, force := false) -> void:
 	if rig.has_meta("lab_pose"):
 		rig.remove_meta("lab_pose")
 	stile = id
+	via=Vie.new()
+	synergies.reset()
+	if armory_mode:
+		applica_via(Profile.stats().hp*3.0)
 	rig.equip("l", "")
 	rig.equip("r", "")
 	if stile == "pugnali":
@@ -132,6 +138,20 @@ func trail_col() -> Color:
 		return Color("e058ff")
 	return Color("bc30ff") if stile == "falce" else (Color("c86eff") if stile == "katana" else super())
 
+func applica_via(vita:float) -> void:
+	var r:Array=Vie.STATS[stile]
+	var b:=Profile.stats()
+	s=s.duplicate(true)
+	s.hp=vita*r[0]
+	s.def=b.def*r[1]
+	s.move=b.move*r[5]
+	s.crit=clampf(float(b.crit)+r[2]-float(DB.bal.base.crit),0,.75)
+	s.critd=maxf(.1,float(b.critd)+r[3]-float(DB.bal.base.critd))
+	s.eva=clampf(float(b.eva)+r[4]-float(DB.bal.base.eva),0,.35)
+	if armory_mode:
+		max_hp=s.hp
+		hp=max_hp
+
 func profilo_arma() -> Dictionary:
 	return Stati.ARMI[mago_element_name() if stile == "mago" else stile]
 
@@ -164,6 +184,8 @@ func prova_debolezza(tiro := -1.0) -> void:
 
 func dmg_mult() -> float:
 	var m: float = super()
+	if buffs.has("vampa"): m*=1.3
+	if buffs.has("ardore"): m*=1.2
 	if buffs.has("mietitore"):
 		m *= 1.0 + buffs.mietitore.v
 	if st.has("debilita"):
@@ -217,6 +239,8 @@ func _neon_pugnali() -> void:
 		Armi.pugnale(w)
 
 func _tick(dt: float) -> void:
+	via.tick(dt)
+	synergies.clock+=dt
 	cd_arma = maxf(0,cd_arma-dt)
 	cd_malus = maxf(0,cd_malus-dt)
 	finestra_arma = maxf(0,finestra_arma-dt)
@@ -258,13 +282,44 @@ func perfect_dodge() -> void:
 		reduce_cds(1.0)
 	elif stile == "shuriken":
 		kinetic = minf(100.0, kinetic + 30.0)
+	via.schiva(self)
+	for e in area(global_position,4.0):
+		e.sbilancia(18.0)
 	relics.on_perfect_dodge(self)
 
 func on_skill_used(skill_id: String, dir: Vector3) -> void:
+	via.attiva(self,skill_id)
 	modifiers.on_cast(self, skill_id, dir)
 	relics.on_skill_cast(self, skill_id, dir)
 
 func deal(e: Enemy, mult: float, o: Dictionary = {}) -> float:
+	if not is_instance_valid(e) or e.dead or e.untargetable: return 0
+	var key:=str(o.get("src",""))
+	var base:=key in ["atk","dash_atk"]
+	var back:=bool(o.get("back",false)) or e.fwd().dot(e.flat_to(global_position).normalized())<-.35 or buffs.has("veil")
+	if via.manca(self,e,key,back): return 0
+	var elemento:=mago_element_name() if stile=="mago" and base else LivingDB.skill_element(key)
+	if stile=="mago" and elemento!="":
+		mult*=1.0+Vie.bonus(elemento,Profile.d.load)
+		if not base and buffs.has("duplica"):
+			buffs.erase("duplica")
+			mult*=1.5
+			VFX.ring(e.global_position,1.6,trail_col())
+	if elemento=="fuoco" and e.st.has("cenere"): mult*=1.25
+	if elemento=="fulmine" and e.st.has("conduttore"): mult*=1.0+e.st.conduttore.v
+	if elemento in ["fuoco","fulmine"] and e.st.has("fragile"):
+		mult*=1.30
+		e.st.erase("fragile")
+	if key=="kat0" and e.st.has("sigillo"):
+		mult*=1.35
+		e.st.erase("sigillo")
+	if key=="shu0" and e.st.has("rete"):
+		mult*=1.30
+		e.st.erase("rete")
+	if base:
+		if buffs.has("acciaio"): mult*=1.0+buffs.acciaio.v
+		if buffs.has("eco"): mult*=1.4
+		if e.st.has("preda"): mult*=1.0+e.st.preda.v
 	if relics.consume_guaranteed_crit():
 		o = o.duplicate()
 		o["crit"] = true
@@ -273,6 +328,9 @@ func deal(e: Enemy, mult: float, o: Dictionary = {}) -> float:
 		mult *= 1.0 + buffs.taglio.v
 	var n := super(e, mult, o)
 	if n > 0.0:
+		via.impatto(self,e,key)
+		if base and stile=="mago": synergies.on_hit(self,key,e,elemento)
+		if base: buffs.erase("luna")
 		var src: String = str(o.get("src", ""))
 		if src in ["atk", "dash_atk"]:
 			prova_arma(e)
@@ -299,8 +357,7 @@ func deal(e: Enemy, mult: float, o: Dictionary = {}) -> float:
 				if ess in ["fuoco", "ghiaccio", "fulmine"]:
 					elem_ov = ess
 			synergies.on_hit(self, src, e, elem_ov)
-		elif stile == "mago" and src == "atk":
-			synergies.on_hit(self, src, e, mago_element_name())
+
 		if e.dead:
 			add_ult_charge(7.5)
 			if src != "":
@@ -497,11 +554,25 @@ func take(n: float, from: Vector3, o: Dictionary = {}) -> bool:
 			inv = 0.70
 			skills.call("kat_counter", d, from)
 			return false
+	if st.has("rischio"): n*=1.12
 	if buffs.has("egida"):
 		n *= 1.0 - buffs.egida.v
 	var ricevuto := super(n * relics.incoming_dmg_mult(), from, o)
 	if ricevuto and n > 0 and o.get("ostile",false):
 		prova_debolezza()
+		match o.get("mostro",""):
+			"archer": add_status("nebbia",2.5)
+			"spider": add_status("tela",2.5)
+			"specter": add_status("terrore",3.0)
+			"mage":
+				if not st.has("ritardo"):
+					add_status("ritardo",3.0)
+					for sid in cds:
+						if not sid.begins_with("pot"): cds[sid]+=0.6
+			"demon": add_status("burn",3.0,{"dps":n*.18,"tick":.5})
+		if o.get("mutismo",false) and not st.has("tregua"):
+			add_status("silenzio",1.3)
+			add_status("tregua",6.0)
 	return ricevuto
 
 func _attack_shuriken() -> void:
@@ -518,6 +589,9 @@ func _attack_shuriken() -> void:
 		colpi_lab += 1
 		var fans: Array = [[0.0], [-0.09, 0.09], [-0.16, 0.0, 0.16], [-0.28, -0.14, 0.0, 0.14, 0.28]]
 		var angs: Array = fans[i]
+		if buffs.has("doppio"):
+			buffs.erase("doppio")
+			angs=angs+[-.024,.024]
 		for a in angs:
 			var wd := d.rotated(Vector3.UP, a)
 			Projectile.fire(self, center() + wd * 0.5, wd, {"kind": "blade", "spd": 26.0, "life": 0.42, "mult": [0.95, 0.85, 0.80, 0.90][i], "pierce": i == 3, "r": 0.55, "col": c, "src": "atk"})

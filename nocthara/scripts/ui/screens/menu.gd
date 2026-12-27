@@ -23,39 +23,46 @@ func _frame() -> void:
 	body.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(body)
 
+const V=preload("res://scripts/combat/vie.gd")
 func build() -> void:
 	var sf := TouchPad.safe()
 	var col := UI.vbox([], 14)
 	col.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
 	col.offset_left = 72 + sf.x
-	col.offset_right = 640 + sf.x
+	col.offset_right = 750 + sf.x
 	col.offset_top = 48 + sf.y
 	col.offset_bottom = -48 - sf.w
 	col.alignment = BoxContainer.ALIGNMENT_CENTER
 	body.add_child(col)
 
-	col.add_child(UI.label("NOCTHARA", 80, UI.GOLD, true))
-	col.add_child(UI.label("Rifugio dell'Ordine Muto · Living RPG", 22, Color("d4b8ff"), false))
-	var runs := int(Profile.d.get("living_runs", 0))
-	var wins := int(Profile.d.get("living_wins", 0))
-	var esh := int(Profile.d.get("eclipse_shards", 0))
-	col.add_child(UI.label("Frammenti d'Eclissi: %d  ·  Spedizioni: %d (%d vinte)" % [esh, runs, wins], 18, UI.DIM, false))
+	var id:=str(Profile.d.get("ultima_via","pugnali"))
+	var b:=V.build_for(id)
+	var d:=LivingDB.discipline(id)
+	if Game.menu_ and Game.menu_.has_method("preview_discipline"):
+		Game.menu_.call("preview_discipline",id,int(b.aura))
+	col.add_child(UI.label("V A E L     /     R I F U G I O",19,Color("cbafff")))
+	col.add_child(UI.label("NOCTHARA",78,UI.GOLD,true))
+	col.add_child(UI.label("L’ultima lama dell’Ordine Muto",24,UI.TXT))
 	col.add_child(UI.sep())
-
-	var saved: Dictionary = Profile.d.get("living_run", {})
+	var info:=UI.vbox([],10)
+	info.add_child(UI.label("%s    ·    %s"%[d.name,d.mechanic],23,Color(d.color).lightened(.35),true))
+	var icons:=UI.hbox([],10)
+	for k in b.slots+[b.finale]:
+		if k!="": icons.add_child(UI.img("skills/"+k,60))
+		else:
+			var vuoto:=UI.label("  +  ",24,UI.DIM)
+			vuoto.custom_minimum_size.x=58
+			icons.add_child(vuoto)
+	icons.add_child(UI.grow(UI.label("   %d frammenti   ·   %d vittorie"%[Profile.d.eclipse_shards,Profile.d.living_wins],19,UI.GOLD,false,true)))
+	info.add_child(icons)
+	col.add_child(UI.panel(info,"tip",20))
+	var saved:Dictionary=Profile.d.get("living_run",{})
 	if RunState.is_valid_save(saved):
-		var d_name: String = LivingDB.discipline(str(saved.discipline)).name
-		var b_res := UI.button("Riprendi Spedizione (%s)" % d_name, func(): Game.resume_living(), 460, 26, "s_arrow")
-		b_res.modulate = Color("a8ffb8")
-		col.add_child(b_res)
-
-	var b_new := UI.button("Inizia Spedizione", func(): Game.open("spedizione_setup"), 460, 28, "s_sword")
-	b_new.modulate = Color("f4dcff")
-	col.add_child(b_new)
-	col.add_child(UI.button("Benedizioni & Maestrie", func(): Game.open("maestrie_living"), 460, 24, "s_star"))
-	col.add_child(UI.button("Grimorio", func(): Game.open("grimorio_living"), 460, 24, "s_scroll"))
-	col.add_child(UI.button("Armeria (Allenamento)", func(): Game.start_armory("pugnali"), 460, 24, "s_hammer"))
-	col.add_child(UI.button("Impostazioni", func(): Game.open("settings"), 460, 24, "s_gear"))
+		col.add_child(V.btn("Riprendi   ·   "+LivingDB.discipline(saved.discipline).name,Game.resume_living,true,"s_arrow",23))
+	col.add_child(V.btn("Nuova spedizione    ·    Catacombe",V.parti.bind(id),true,"s_sword",24))
+	col.add_child(V.btn("Armi e albero delle tecniche",Game.open.bind("spedizione_setup"),false,"s_star",22))
+	col.add_child(UI.hbox([V.btn("Maestrie",Game.open.bind("maestrie_living"),false,"s_star"),V.btn("Grimorio",Game.open.bind("grimorio_living"),false,"s_scroll")]))
+	col.add_child(UI.hbox([V.btn("Allenamento",Game.start_armory.bind(id),false,"s_hammer"),V.btn("Impostazioni",Game.open.bind("settings"),false,"s_gear")]))
 	if not Settings.mobile and not OS.has_feature("web"):
 		col.add_child(UI.button("Esci", func(): Game.quit(), 460, 22, "s_x"))
 	focus_first.call_deferred()

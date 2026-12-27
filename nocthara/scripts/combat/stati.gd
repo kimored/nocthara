@@ -14,7 +14,36 @@ const MALEDIZIONE := {"prob":35, "dur":3.0, "cd":8.0, "v":0.15}
 const IRA := {"soglia":0.50, "dur":3.0, "v":0.15}
 const ICONE := preload("res://scripts/ui/icone_stato.gd")
 # Nome, effetto, glifo. @ viene sostituito dal valore reale.
+const POS := ["ira","scorta","vendetta","rabbia","comando","tregua"]
 const INFO := {
+	"varco":["Varco","Critici subiti +@","break"],
+	"sigillo":["Sigillo","Prossimo Iaido +35%","blade"],
+	"acciaio":["Acciaio","Attacchi base +@","blade"],
+	"tossina":["Tossina","Danni da veleno +25%","skull"],
+	"conduttore":["Conduttore","Danni elettrici subiti +@","bolt"],
+	"fragile":["Fragilità","Prossimo colpo di fuoco o fulmine +30%","ice"],
+	"cenere":["Cenere","Danni da fuoco subiti +25%","fire"],
+	"vampa":["Furia rischiosa","Danni inflitti +30%","rage"],
+	"rischio":["Rischio","Danni diretti subiti +12%","break"],
+	"preda":["Preda","Danni dei colpi base subiti +@","eye"],
+	"eco":["Eco di lame","Colpi base +40%","blade"],
+	"rotto":["Guardia rotta","Danni diretti subiti +35%. Elusione azzerata.","break"],
+	"fessura":["Fessura","Resiste al blocco. Danni diretti subiti +8%.","break"],
+	"istinto":["Istinto","Critico +15 punti, moltiplicatore +0,30","eye"],
+	"luna":["Lama lunare","Prossimo colpo base ignora il 40% della difesa","blade"],
+	"ardore":["Ardore","Danni +20%","rage"],
+	"doppio":["Lame gemelle","Due lame extra alla prossima raffica","stars"],
+	"duplica":["Eco arcana","Primo impatto magico +50%","bolt"],
+	"tela":["Tela","Elusione innata annullata","web"],
+	"nebbia":["Vista offuscata","Probabilità di MISS base +10 punti","eye"],
+	"terrore":["Terrore","Critico −12 punti","skull"],
+	"ritardo":["Ritardo","Ricariche allungate di 0,6 s una volta","cycle"],
+	"silenzio":["Silenzio","Tecniche bloccate. Puoi scattare.","skull"],
+	"tregua":["Tregua","Immunità al silenzio","shield"],
+	"vendetta":["Vendetta","Danni +25%","rage"],
+	"rabbia":["Furia","Movimento e danni +25%","rage"],
+	"comando":["Comando","Danni +15%","crown"],
+	"scorta":["Scorta","Danni diretti subiti −20%","shield"],
 	"passo":["Passo d'ombra","Movimento +@","wing"],
 	"ferita":["Ferita profonda","@ dell'attacco al secondo","blood"],
 	"taglio":["Filo lunare","Danni base +@","blade"],
@@ -93,7 +122,7 @@ static func elenco(a) -> Array:
 			v.append(voce("stun",{"t":a.st_t},false))
 	for k in a.st:
 		if k != "ira" and a.st[k].t > 0:
-			v.append(voce(k,a.st[k],false))
+			v.append(voce(k,a.st[k],k in POS))
 	if pg:
 		if "parry" in a and a.parry > 0:
 			v.append(voce("parry",{"t":a.parry},true))

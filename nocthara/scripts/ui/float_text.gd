@@ -68,7 +68,7 @@ func _draw() -> void:
 		if e.shield > 0:
 			c.draw_rect(Rect2(r.position, Vector2(w * clampf(e.shield / (e.max_hp * 0.3), 0, 1), 2)), Color(0.5, 0.75, 1))
 		if e.elite:
-			_t(p - Vector2(0, 10), DB.tx(DB.bal.elite[e.elite].n) + " · " + DB.tx(e.D.n), int(17 * tx), e.aura_col.lerp(Color.WHITE, 0.35), 1)
+			_t(p - Vector2(0, 10), DB.tx(DB.bal.elite[e.elite].n) + " · " + (e.affisso if e.affisso!="" else DB.tx(e.D.n)), int(17 * tx), e.aura_col.lerp(Color.WHITE, 0.35), 1)
 	for d in Drop.live:
 		if not d.d.has("item") or d.t < 0.5 or cam.is_position_behind(d.global_position):
 			continue
@@ -99,13 +99,19 @@ func _draw() -> void:
 	for e in run.enemies:
 		if e.dead or not e.rig.visible or not e.visible or e.state == Enemy.S.SPAWN:
 			continue
-		if e.st.is_empty() and e.shield <= 0 and not e.is_boss and e.state != Enemy.S.STUN:
+		if not e.guardia() and e.st.is_empty() and e.shield <= 0 and not e.is_boss and e.state != Enemy.S.STUN:
 			continue
 		if cam.is_position_behind(e.global_position):
 			continue
 		var pos := cam.unproject_position(e.global_position + Vector3.UP*(e.height+0.35))
 		if not area.has_point(pos):
 			continue
+		if e.guardia():
+			var w_eq:=100.0 if e.is_boss or e.elite!="" else 64.0
+			var rect_eq:=Rect2(pos+Vector2(-w_eq*.5,6),Vector2(w_eq,5))
+			c.draw_rect(rect_eq.grow(1),Color("120d23"))
+			rect_eq.size.x*=e.equilibrio*.01
+			c.draw_rect(rect_eq,Color("ffd382") if e.tregua<=0 else Color("958fa7"))
 		var stati := Stati.elenco(e)
 		var n := mini(3,stati.size())
 		if n == 0:

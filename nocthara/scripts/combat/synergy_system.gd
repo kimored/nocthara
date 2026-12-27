@@ -1,6 +1,7 @@
 class_name SynergySystem extends RefCounted
 ## Reazioni Elementali del Mago (Fuoco+Ghiaccio, Ghiaccio+Fulmine, Fuoco+Fulmine)
 ## e Sinergie Cross-Skill tra le abilità della stessa disciplina, con cooldown anti-ricorsione.
+var clock:=0.0
 var reactions_count := 0
 var synergies_count := 0
 var _recursing := false
@@ -30,7 +31,7 @@ func synergy_hint_for_skill(skill_id: String, equipped: Array) -> Dictionary:
 	return {}
 
 func _can(key: String, min_cd: float) -> bool:
-	var now := float(Time.get_ticks_msec()) * 0.001
+	var now := clock
 	if now - float(_cd.get(key, -99.0)) < min_cd:
 		return false
 	_cd[key] = now
@@ -46,7 +47,7 @@ func on_hit(p: Player, skill_id: String, e: Enemy, elem_override := "") -> void:
 	_handle_skill_synergies(p, skill_id, e)
 
 func _handle_elemental_reaction(p: Player, e: Enemy, elem: String) -> void:
-	var now := float(Time.get_ticks_msec()) * 0.001
+	var now := clock
 	var prev_el: String = e.get_meta("liv_elem", "")
 	var prev_t: float = float(e.get_meta("liv_elem_t", -99.0))
 	e.set_meta("liv_elem", elem)
@@ -69,7 +70,9 @@ func _handle_elemental_reaction(p: Player, e: Enemy, elem: String) -> void:
 			pool.fiamma_hades(e.global_position, 1.4, 0.55)
 		Run.cur.popup(e.center() + Vector3(0, 1.4, 0), "SHOCK TERMICO", Color("ffb068"), 1.15)
 		Audio.play("blast", e.global_position, 1.1)
+		VFX.burst("smoke",e.center(),Vector3.UP,Color("d4ebff"),1.4)
 		for other in p.area(e.global_position, 5.2):
+			other.add_status("slow",2.5,{"v":.4,"fonte":"Vapore"})
 			p.deal(other, 1.35, {"src": "reaction", "type": "fire", "kb": 3.0})
 	elif pair == ["fulmine", "ghiaccio"]:
 		# FRAMMENTAZIONE: schegge di ghiaccio + fulmini concatenati su 4 bersagli!
@@ -104,7 +107,7 @@ func _handle_elemental_reaction(p: Player, e: Enemy, elem: String) -> void:
 	_recursing = false
 
 func _handle_skill_synergies(p: Player, skill_id: String, e: Enemy) -> void:
-	var now := float(Time.get_ticks_msec()) * 0.001
+	var now := clock
 	var pool: CombatVfxPool = Run.cur.get("vfx_pool") if Run.cur else null
 	# 1. Samurai: Taglio Iaido (kat0) -> marchia; Croce del Vuoto (kat9) -> detona i marchi!
 	if skill_id == "kat0":

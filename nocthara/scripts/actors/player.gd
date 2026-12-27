@@ -487,7 +487,8 @@ func deal(e: Enemy, mult: float, o:= {}) -> float:
 	var dir:= e.flat_to(global_position).normalized()
 	var back: bool = o.get("back", false) or (direct and e.fwd().dot(dir) < - 0.35)
 	Run.cur.call("contact", e, src, back)
-	var crit: bool = not o.get("nocrit", false) and (o.get("crit", false) or randf() < s.crit)
+	var chance:=clampf(float(s.crit)+(.15 if buffs.has("istinto") else 0.0)-(.12 if st.has("terrore") else 0.0),0,.75)
+	var crit: bool = not o.get("nocrit", false) and (o.get("crit", false) or randf() < chance)
 	if direct:
 		if buffs.has("veil") and src != "shade" and dep == 0:
 			n *= 2.2
@@ -503,9 +504,9 @@ func deal(e: Enemy, mult: float, o:= {}) -> float:
 		if e.hp < e.max_hp * 0.3:
 			n *= 1.0 + s.get("execute", 0.0)
 	if crit:
-		n *= 1.0 + s.critd
-	if e.st.has("mark"):
-		n *= 1.3
+		n *= 1.0 + s.critd + (.30 if buffs.has("istinto") else 0.0)
+		if e.st.has("varco"): n*=1.0+e.st.varco.v
+
 	n = e.hurt(n, {"type": ty, "crit": crit, "back": back, "dir": - dir, "kb": o.get("kb", 0.0), "src": src, "lv": lv, "d": dep, "via": o.get("via", [])})
 	if direct:
 		var pc: float = DB.bal.proc.coef.get(src, 0.4)
@@ -605,7 +606,7 @@ func take(n: float, from: Vector3, o:= {}) -> bool:
 		if dodge_t < DB.bal.perfect_window + 0.1 and not o.get("ground", false):
 			perfect_dodge()
 		return false
-	var ev: float = s.eva + (0.4 if in_smoke > 0 else 0.0)
+	var ev: float = (0.0 if st.has("tela") else s.eva) + (0.4 if in_smoke > 0 else 0.0)
 	if randf() < ev and not o.get("sure", false):
 		Run.cur.popup(center() + Vector3(0, 0.6, 0), DB.u("evaded"), Color(0.7, 0.7, 0.8), 0.8)
 		return false

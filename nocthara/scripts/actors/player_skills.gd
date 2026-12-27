@@ -249,7 +249,7 @@ func _mark(v: Dictionary, d: Vector3, pos: Vector3, _dir: Vector3) -> bool:
 func do_mark(e: Enemy, v: Dictionary, jump: bool) -> void:
 	if e.dead:
 		return
-	e.add_status("mark", v.dur, {"mult": v.mult, "jump": jump})
+	e.add_status("mark", 4.0 if p is Duellante else v.dur, {"mult": v.mult, "jump": jump})
 	VFX.fx("mark", e.global_position)
 	Audio.play("mark", e.global_position)
 	p.procs.fire("marked", {"e": e, "src": "mark", "pos": e.global_position})

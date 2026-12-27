@@ -1,13 +1,14 @@
 extends Screen
-## Preparazione Spedizione: scelta della Disciplina con anteprima 3D live nel Rifugio,
-## elemento iniziale del Mago, abilità iniziale (tra 3) e Ultimate iniziale (tra 3).
+## Configurazione permanente per disciplina, distinta dall’equipaggiamento della discesa.
 const Tecniche := preload("res://scripts/actors/living_skills.gd")
 const ORDER := ["pugnali", "katana", "falce", "shuriken", "mago"]
 
 var disc := "pugnali"
 var mago_elem := 0
-var starter_idx := 0
-var ult_idx := 0
+var selected:=""
+var scorrimento:=0
+var b:Dictionary
+const V=preload("res://scripts/combat/vie.gd")
 
 func _frame() -> void:
 	var g := TextureRect.new()
@@ -19,7 +20,7 @@ func _frame() -> void:
 	gt.fill_to = Vector2(1, 0)
 	g.texture = gt
 	g.set_anchors_and_offsets_preset(PRESET_FULL_RECT)
-	g.anchor_right = 0.68
+	g.anchor_right = 0.78
 	g.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
 	g.mouse_filter = MOUSE_FILTER_IGNORE
 	add_child(g)
@@ -29,94 +30,118 @@ func _frame() -> void:
 	add_child(body)
 
 func build() -> void:
-	var sf := TouchPad.safe()
-	var root_box := UI.vbox([], 12)
-	root_box.set_anchors_and_offsets_preset(Control.PRESET_LEFT_WIDE)
-	root_box.offset_left = 48 + sf.x
-	root_box.offset_right = 920 + sf.x
-	root_box.offset_top = 36 + sf.y
-	root_box.offset_bottom = -36 - sf.w
-	body.add_child(root_box)
-
-	var top := UI.hbox([], 16)
-	top.add_child(UI.button("Indietro", close, 160, 20, "s_arrow"))
-	top.add_child(UI.label("Prepara la Spedizione · Catacombe Dimenticate", 34, UI.GOLD, true))
-	root_box.add_child(top)
-
-	# 1. Disciplina (aggiorna l'anteprima 3D live!)
-	var d_row := UI.hbox([], 10)
+	if selected=="":
+		disc=Profile.d.get("ultima_via","pugnali")
+		selected=V.build_for(disc).slots[0]
+	b=V.build_for(disc)
+	mago_elem=int(b.aura)
+	var sf:=TouchPad.safe()
+	var col:=UI.vbox([],12)
+	col.set_anchors_and_offsets_preset(PRESET_LEFT_WIDE)
+	col.offset_left=48+sf.x
+	col.offset_right=1120+sf.x
+	col.offset_top=32+sf.y
+	col.offset_bottom=-32-sf.w
+	body.add_child(col)
+	var title:=UI.label("Vie dell’Ordine",38,UI.GOLD,true)
+	col.add_child(UI.hbox([UI.button("Rifugio",close,165,20,"s_arrow"),UI.grow(title),UI.label("%d frammenti"%Profile.d.eclipse_shards,23,UI.GOLD)]))
+	var tabs_=UI.hbox([],8)
 	for id in ORDER:
-		var dd := LivingDB.discipline(id)
-		var b := UI.button(dd.name, func():
-			disc = id
-			starter_idx = 0
-			ult_idx = 0
-			_sync_preview()
-			refresh(), 158, 20)
-		b.modulate = Color(dd.color).lightened(0.35) if id == disc else Color(0.7, 0.68, 0.8)
-		d_row.add_child(b)
-	root_box.add_child(d_row)
-
-	var cur := LivingDB.discipline(disc)
-	var info := UI.vbox([
-		UI.label("%s (%s)  ·  %s" % [cur.name, cur.weapon, cur.mechanic], 24, Color(cur.color).lightened(0.3), true),
-		UI.label(cur.summary + "  " + cur.mechanic_desc, 18, UI.TXT, false, true),
-	], 6)
-	root_box.add_child(UI.panel(info, "tip", 14))
-
-	if disc == "mago":
-		var e_row := UI.hbox([UI.label("Aura / Attacco base:", 19, UI.GOLD)], 10)
-		var enames := ["Fuoco", "Ghiaccio", "Fulmine"]
-		var ecols := ["ff6218", "48d8ff", "b848ff"]
-		for k in 3:
-			var eb := UI.button(enames[k], func():
-				mago_elem = k
-				_sync_preview()
-				refresh(), 140, 19)
-			eb.modulate = Color(ecols[k]).lightened(0.25) if k == mago_elem else Color(0.7, 0.7, 0.75)
-			e_row.add_child(eb)
-		root_box.add_child(e_row)
-
-	root_box.add_child(UI.label("Prima Abilità (scegli 1 di 3 — le altre si trovano nel dungeon):", 19, UI.GOLD))
-	var s_row := UI.hbox([], 12)
-	var starters: Array = cur.starters
-	for i in starters.size():
-		var sid: String = starters[i]
-		var sb := UI.button(Tecniche.skill_name(sid), func(): starter_idx = i; refresh(), 255, 19, "skills/" + sid)
-		sb.modulate = Color("f4dcff") if i == starter_idx else Color(0.72, 0.70, 0.80)
-		s_row.add_child(sb)
-	root_box.add_child(s_row)
-
-	root_box.add_child(UI.label("Ultimate Iniziale (si carica combattendo):", 19, UI.GOLD))
-	var u_row := UI.hbox([], 12)
-	var ults: Array = cur.ults
-	for i in ults.size():
-		var uid: String = ults[i]
-		var ub := UI.button(Tecniche.skill_name(uid), func(): ult_idx = i; refresh(), 255, 19, "skills/" + uid)
-		ub.modulate = Color("ffd878") if i == ult_idx else Color(0.72, 0.70, 0.80)
-		u_row.add_child(ub)
-	root_box.add_child(u_row)
-
-	var go_row := UI.hbox([], 16)
-	var b_go := UI.button("Scendi nelle Catacombe", func():
-		Game.start_living({
-			"discipline": disc,
-			"mago_elem": mago_elem,
-			"starter_skill": starters[starter_idx],
-			"starter_ult": ults[ult_idx],
-			"seed": randi() % 1000000,
-		}), 380, 26, "s_sword")
-	b_go.modulate = Color("a8ffb8")
-	go_row.add_child(b_go)
-	go_row.add_child(UI.button("Prova in Armeria", func(): Game.start_armory(disc), 240, 22, "s_hammer"))
-	root_box.add_child(go_row)
-
-	_sync_preview()
-
-func _sync_preview() -> void:
+		tabs_.add_child(V.btn(LivingDB.discipline(id).name,cambia.bind(id),disc==id))
+	col.add_child(tabs_)
+	var list:=UI.vbox([],10)
+	var sc:=UI.scroll(list)
+	sc.name="Rami"
+	col.add_child(sc)
+	sc.set_deferred("scroll_vertical",scorrimento)
+	var d:=LivingDB.discipline(disc)
+	var accent:=Color(d.color).lightened(.35)
+	list.add_child(UI.label(d.mechanic+"    /    "+d.mechanic_desc,20,accent,false,true))
+	list.add_child(UI.label("Schivata perfetta   ·   "+V.DODGE[disc][2],19,UI.TXT,false,true))
+	if disc=="mago":
+		var aura:=UI.hbox([UI.label("Attacco base",20,UI.GOLD)])
+		for i in 3: aura.add_child(V.btn(["Fuoco","Ghiaccio","Fulmine"][i],elemento.bind(i),mago_elem==i,"skills/mag_attack_"+str(i)))
+		list.add_child(aura)
+		list.add_child(UI.label(V.sintesi(b.slots)+"   ·   "+V.ELEMENTI,18,accent,false,true))
+	list.add_child(UI.label("Tocca una tecnica. Sblocca i nodi dall’alto al basso con i frammenti del Rifugio.",18,UI.TXT,false,true))
+	var albero:=UI.hbox([],12)
+	list.add_child(albero)
+	var branches:=V.rami(disc)
+	for j in 3:
+		var ramo:=UI.vbox([],6)
+		albero.add_child(UI.grow(ramo))
+		var l:=UI.label(["Fuoco","Ghiaccio","Fulmine"][j] if disc=="mago" else ["I","II","III"][j],20,UI.GOLD,true)
+		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		ramo.add_child(l)
+		for k in branches[j]:
+			var costo:=V.prezzo(disc,b,k)
+			var prefix:="◆ " if k in d.ults else ""
+			if k in b.slots: prefix=str(b.slots.find(k)+1)+"  "
+			elif k==b.finale: prefix="★ "
+			var bt:=V.btn(prefix+Tecniche.skill_name(k),scegli.bind(k),selected==k,"skills/"+k,18)
+			if costo!=0 and selected!=k: bt.modulate=Color("a7a0bb")
+			elif k in b.slots or k==b.finale: bt.add_theme_color_override("font_color",Color("88f9d1"))
+			ramo.add_child(bt)
+	var det:=UI.vbox([UI.label(Tecniche.skill_name(selected)+"   ·   "+("Finale" if selected in d.ults else "Tecnica"),24,accent,true),UI.label(V.descr(selected),20,UI.TXT,false,true)],6)
+	col.add_child(UI.panel(UI.hbox([UI.img("skills/"+selected,84),UI.grow(det)]),"tip",14))
+	var r:=UI.hbox([],8)
+	col.add_child(r)
+	var cost:=V.prezzo(disc,b,selected)
+	if cost<0: r.add_child(UI.grow(UI.label("Sblocca prima il nodo precedente dello stesso ramo.",21,UI.GOLD)))
+	elif cost>0: r.add_child(V.btn("Sblocca per %d frammenti"%cost,compra,true))
+	elif selected in d.ults:
+		r.add_child(V.btn("Finale equipaggiata" if selected==b.finale else "Usa come finale",equip.bind(3),true))
+	else:
+		for i in 3:
+			var k:String=b.slots[i]
+			r.add_child(V.btn("%d   %s"%[i+1,Tecniche.skill_name(k) if k!="" else "Slot libero"],equip.bind(i),k==selected,"skills/"+k if k!="" else "",17))
+	if selected in b.slots and b.slots.count("")<2:
+		r.add_child(V.btn("Rimuovi",rimuovi,false,"s_x",17))
+	col.add_child(UI.hbox([V.btn("Prova in Armeria",Game.start_armory.bind(disc),false,"s_hammer"),V.btn("Scendi nelle Catacombe",V.parti.bind(disc),true,"s_sword",22)]))
 	if Game.menu_ and Game.menu_.has_method("preview_discipline"):
-		Game.menu_.call("preview_discipline", disc, mago_elem)
+		Game.menu_.call("preview_discipline",disc,mago_elem)
 
+func cambia(id:String) -> void:
+	disc=id
+	b=V.build_for(id)
+	selected=b.slots[0]
+	memoria()
+func elemento(i:int) -> void:
+	b.aura=i
+	memoria()
+func scegli(k:String) -> void:
+	selected=k
+	refresh()
+func compra() -> void:
+	var cost:=V.prezzo(disc,b,selected)
+	if cost<=0: return
+	if Profile.d.eclipse_shards<cost:
+		Game.note("Ti mancano %d frammenti"%int(cost-Profile.d.eclipse_shards),UI.GOLD)
+		return
+	Profile.d.eclipse_shards-=cost
+	b.acquisti.append(selected)
+	memoria()
+func equip(i:int) -> void:
+	if V.prezzo(disc,b,selected)!=0: return
+	if i==3: b.finale=selected
+	else:
+		var precedente:int=b.slots.find(selected)
+		if precedente>=0: b.slots[precedente]=b.slots[i]
+		b.slots[i]=selected
+		b.slots=b.slots.filter(func(k): return k!="")
+		while b.slots.size()<3: b.slots.append("")
+	memoria()
+func rimuovi() -> void:
+	if selected in b.slots and b.slots.count("")<2:
+		b.slots.erase(selected)
+		b.slots.append("")
+		memoria()
+func memoria() -> void:
+	V.salva(disc,b)
+	refresh()
 func refresh() -> void:
+	var old:=body.find_child("Rami",true,false) as ScrollContainer
+	if old: scorrimento=old.scroll_vertical
 	UI.clear(body)
 	build()
+	focus_first.call_deferred()

@@ -15,6 +15,10 @@ func build() -> void:
 	hdr.add_child(UI.label("Frammenti: %d  ·  %s" % [run.shards, LivingDB.discipline(run.disciplina).name], 24, Color("ffd878")))
 	body.add_child(hdr)
 
+	var lista:=UI.vbox([],10)
+	var sc:=UI.scroll(lista)
+	sc.custom_minimum_size.y=minf(650,get_viewport_rect().size.y-320)
+	body.add_child(sc)
 	# Cambio elemento base del Mago in Forgia (gratuito)
 	if run.disciplina == "mago":
 		var er := UI.hbox([UI.label("Elemento base aura e combo:", 20, UI.TXT)], 10)
@@ -27,7 +31,8 @@ func build() -> void:
 				refresh(), 145, 19)
 			b.modulate = Color(["ff6218", "48d8ff", "b848ff"][k]).lightened(0.25) if k == p.mago_elem else Color(0.7, 0.7, 0.78)
 			er.add_child(b)
-		body.add_child(er)
+		lista.add_child(er)
+		lista.add_child(UI.label(Duellante.Vie.sintesi(Profile.d.load),21,UI.GOLD))
 
 	# Elenco dei 3 slot abilità + Ultimate
 	var slots: Array = (Profile.d.load as Array).duplicate()
@@ -84,14 +89,14 @@ func build() -> void:
 				run.checkpoint()
 				refresh(), 220, 18))
 
-		body.add_child(UI.panel(row, "tip", 12))
+		lista.add_child(UI.panel(row, "tip", 12))
 
 	# Sinergie attive e Reliquie
 	var syns := p.synergies.active_synergies(Profile.d.load.filter(func(x): return x != ""))
 	var syn_txt := "Sinergie attive: " + ("nessuna (combina coppie complementari!)" if syns.is_empty() else ", ".join(syns.map(func(s): return s.name)))
-	body.add_child(UI.label(syn_txt, 19, Color("a8ffb8") if syns.size() > 0 else UI.DIM, false, true))
+	lista.add_child(UI.label(syn_txt, 19, Color("a8ffb8") if syns.size() > 0 else UI.DIM, false, true))
 	var rel_names := p.relics.owned.map(func(id): return LivingDB.relics()[id].name)
-	body.add_child(UI.label("Reliquie (%d): %s" % [rel_names.size(), ", ".join(rel_names) if rel_names.size() > 0 else "nessuna"], 18, UI.TXT, false, true))
+	lista.add_child(UI.label("Reliquie (%d): %s" % [rel_names.size(), ", ".join(rel_names) if rel_names.size() > 0 else "nessuna"], 18, UI.TXT, false, true))
 
 	var b_ok := UI.button("Chiudi Forgia", close, 280, 24)
 	b_ok.size_flags_horizontal = SIZE_SHRINK_CENTER

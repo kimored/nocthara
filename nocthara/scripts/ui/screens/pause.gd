@@ -1,6 +1,7 @@
 extends Screen
 ## Menu Pausa durante la spedizione o l'Armeria.
 const Stati = preload("res://scripts/combat/stati.gd")
+const V=preload("res://scripts/combat/vie.gd")
 var pagina := -1
 
 func _init() -> void:
@@ -36,7 +37,7 @@ func close() -> void:
 
 func refresh() -> void:
 	UI.clear(body)
-	body.custom_minimum_size.x = minf(1050.0 if pagina >= 0 else width,get_viewport_rect().size.x-150)
+	body.custom_minimum_size.x = minf(1280.0 if pagina >= 0 else width,get_viewport_rect().size.x-150)
 	build()
 
 func mostra(i: int) -> void:
@@ -48,7 +49,7 @@ func _dettagli() -> void:
 	var p: Duellante = Game.run.player
 	var tabs_ := UI.hbox([])
 	tabs_.add_child(UI.button("Pausa",close,160,20,"s_arrow"))
-	var titoli := ["Personaggio","Nemici","Armi"]
+	var titoli := ["Eroe","Nemici","Armi","Tecniche","Legenda"]
 	for i in titoli.size():
 		var b := UI.button(titoli[i],mostra.bind(i),0,22)
 		if i == pagina:
@@ -64,6 +65,9 @@ func _dettagli() -> void:
 	var r := p.profilo_arma()
 	if pagina == 0:
 		_titolo(lista,"Effetti attivi   ·   %s" % r.nome)
+		lista.add_child(UI.label("Critico %.1f%%   ·   Danno critico ×%.2f   ·   Elusione innata %.1f%%   ·   Difesa %d"%[100*p.s.crit,1+p.s.critd,100*p.s.eva,p.s.def],21,UI.TXT,false,true))
+		lista.add_child(UI.label("Schivata perfetta   ·   "+V.DODGE[p.stile][2],21,UI.GOLD,false,true))
+		if p.stile=="mago": lista.add_child(UI.label(V.sintesi(Profile.d.load),21,Stati.ICONE.PLUS))
 		var attivi := Stati.elenco(p)
 		if attivi.is_empty():
 			lista.add_child(UI.label("Nessun effetto temporaneo attivo.",22))
@@ -76,7 +80,7 @@ func _dettagli() -> void:
 		if p.cd_malus > 0:
 			lista.add_child(UI.label("Debolezza non può riattivarsi per %.1f s." % p.cd_malus,21,UI.GOLD))
 	elif pagina == 1:
-		_titolo(lista,"Nemici con effetti attivi")
+		_titolo(lista,"Avversari vicini")
 		var vicini := []
 		for e in Game.run.enemies:
 			if e.dead or not e.rig.visible or not e.visible or e.state == Enemy.S.SPAWN:
@@ -85,13 +89,16 @@ func _dettagli() -> void:
 			if dist > 18 or Game.run.cam.is_position_behind(e.global_position):
 				continue
 			var stati := Stati.elenco(e)
-			if not stati.is_empty():
+			if not stati.is_empty() or e.guardia() or e.id in Enemy.RUOLI:
 				vicini.append({"dist":dist,"mob":e,"effetti":stati})
 		vicini.sort_custom(func(a,b): return a.dist < b.dist)
 		for v in vicini:
 			var e: Enemy = v.mob
 			var tag := "   ·   Bersaglio" if e == p.target else ""
 			lista.add_child(UI.label("%s   ·   %.1f m   ·   %d%% vita%s" % [DB.tx(e.D.n), v.dist, ceili(100*e.hp/e.max_hp),tag],22,UI.GOLD))
+			if e.guardia(): lista.add_child(UI.label("Equilibrio   %d / 100"%ceili(e.equilibrio),20,UI.GOLD))
+			if e.id in Enemy.RUOLI: lista.add_child(UI.label(Enemy.RUOLI[e.id],20,UI.TXT,false,true))
+			if e.affisso!="": lista.add_child(UI.label(e.affisso+"   ·   "+Enemy.AFFISSI[e.affisso],20,Stati.ICONE.MINUS,false,true))
 			for a in v.effetti:
 				_riga(lista,a)
 		if vicini.is_empty():
@@ -102,6 +109,35 @@ func _dettagli() -> void:
 		_titolo(lista,"Cosa possono farti i nemici comuni e le élite")
 		_riga(lista,Stati.voce("ira",ira,true),"Sotto il %d%% di vita per %.0f s" % [ira.soglia*100,ira.dur])
 		_riga(lista,Stati.voce("debilita",m,false),"%d%% se ti feriscono · %.0f s · ricarica condivisa %.0f s" % [m.prob,m.dur,m.cd])
+	elif pagina==3:
+		_titolo(lista,"La tua configurazione")
+		if p.stile=="mago": lista.add_child(UI.label(V.ELEMENTI,20,UI.TXT,false,true))
+		var ordine:Array=Profile.d.load.duplicate()+[Profile.d.ult]
+		var d:=LivingDB.discipline(p.stile)
+		for k in d.skills+d.ults:
+			if not k in ordine: ordine.append(k)
+		for k in ordine:
+			if not V.SK.has(k): continue
+			var titolo:String=p.Tecniche.skill_name(k)
+			if k in Profile.d.load or k==Profile.d.ult: titolo+="   ·   Equipaggiata"
+			var cd:=maxf(0,p.via.ready_at.get(k,0.0)-p.via.clock)
+			if cd>0: titolo+="   ·   Effetto tra %.1f s"%cd
+			var testo:=UI.vbox([UI.label(titolo,23,UI.GOLD),UI.label(V.descr(k),20,UI.TXT,false,true)])
+			lista.add_child(UI.panel(UI.hbox([UI.img("skills/"+k,62),UI.grow(testo)]),"tip",14))
+	elif pagina==4:
+		_titolo(lista,"Come leggere lo scontro")
+		lista.add_child(UI.label("La barra dorata misura l’Equilibrio. Critici, colpi pesanti, attacchi alle spalle e schivate perfette la consumano. A zero, il nemico subisce +35% danni diretti e non può eludere per 2–3 s. La barra grigia indica il recupero.\nMISS indica un colpo eluso. Le finali e i colpi alle spalle non falliscono per elusione. I bonus personali si tirano una volta per lancio, i malus una volta per bersaglio. La barra sotto ciascun simbolo indica la durata.",21,UI.TXT,false,true))
+		for k in Stati.INFO:
+			var bene:bool=k in Stati.POS or k in ["passo","taglio","mietitore","ritmo","egida","scudo","corazza","veil","blink","venom","faceless","focus","perfect","dominion","rush","vigor","haste","luck","fury","ward","kat_spirit","fal_rage","parry","acciaio","tossina","vampa","eco","istinto","luna","ardore","doppio","duplica"]
+			var ico:=TextureRect.new()
+			ico.texture=Stati.icona(k,bene)
+			ico.expand_mode=TextureRect.EXPAND_IGNORE_SIZE
+			ico.stretch_mode=TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+			ico.custom_minimum_size=Vector2(45,45)
+			var txt:=str(Stati.INFO[k][1]).replace("@","X%")
+			lista.add_child(UI.hbox([ico,UI.grow(UI.label(Stati.nome(k)+"   ·   "+txt,20,Stati.ICONE.PLUS if bene else Stati.ICONE.MINUS,false,true))]))
+		_titolo(lista,"Affissi delle élite")
+		for k in Enemy.AFFISSI: lista.add_child(UI.label(k+"   ·   "+Enemy.AFFISSI[k],21,UI.TXT,false,true))
 	else:
 		_titolo(lista,"Effetti degli attacchi base")
 		lista.add_child(UI.label("Il bonus va a te, il malus al nemico colpito. Dei rallentamenti vale solo il più forte. I danni periodici indicati precedono le resistenze.",20,UI.TXT,false,true))
