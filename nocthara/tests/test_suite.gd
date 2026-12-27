@@ -119,8 +119,17 @@ func _run_all() -> void:
 		gruppo_ardente.push_front(ardente)
 		var vivo:=run.spawn("knight",run.player.global_position,"blazing")
 		_assert(vivo==ardente and vivo.rig.meshes.size()>0,"Riuso Cavaliere Ardente")
+		# La lista contiene anche gli accessori, che usano i limiti nativi.
+		var corpi:=0
 		for mesh in vivo.rig.meshes:
-			_assert(mesh.is_visible_in_tree() and mesh.custom_aabb.has_volume() and mesh.mesh.get_surface_count()>0,"Corpo Cavaliere Ardente")
+			_assert(mesh.is_visible_in_tree() and mesh.mesh.get_surface_count()>0,"Mesh Cavaliere invisibile "+mesh.name)
+			if mesh in vivo.rig.weapons.values():
+				_assert(mesh.mesh.get_aabb().has_volume(),"Volume arma "+mesh.name)
+				continue
+			corpi+=1
+			_assert(mesh.custom_aabb.has_volume(),"Volume corpo "+mesh.name)
+		_assert(corpi>0,"Cavaliere senza corpo")
+		print("CAVALIERE · mesh corpo ",corpi," · accessori ",vivo.rig.weapons.size())
 		run.enemies.erase(vivo)
 		run.release_enemy(vivo,true)
 	var portafoglio:=run.shards
