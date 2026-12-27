@@ -156,7 +156,7 @@ func on_attack_step(p: Player, step_i: int, dir: Vector3) -> void:
 		var bp := p.global_position + dir.normalized() * 2.2
 		var pool: CombatVfxPool = Run.cur.get("vfx_pool") if Run.cur else null
 		if pool:
-			pool.fiamma_hades(bp, 1.25, 0.50)
+			pool.fiamma_astra(bp, 1.25, 0.50)
 		VFX.at(2, VFX.ring.bind(bp, 3.8, Color("ff6218"), 0.28))
 		for e in p.area(bp, 3.8):
 			p.deal(e, 0.85, {"src": "relic_fire", "type": "fire", "kb": 1.5})

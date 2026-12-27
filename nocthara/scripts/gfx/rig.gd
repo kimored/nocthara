@@ -58,12 +58,12 @@ func _build(ritratto:= false) -> void:
 	sk = s.find_children("*", "Skeleton3D", true, false)[0]
 	sk.name = "Skeleton3D"
 	var m:= Mats.pbr("chars", char_name, "hero", {"emi_mul": 2.6}) if char_name == "assassin" else (Mats.pbr("chars", char_name, "char") if ResourceLoader.exists("res://assets/chars/%s_nrm.png" % char_name) else Mats.pbr("chars", char_name, "hero", {"emi_mul": 2.2, "moon_str": 0.34, "fill": 0.46, "cap": 0.42}))
-	# Su WebGL conserva lo skin del GLB e i suoi LOD importati. Le armi
+	# Su tutti i dispositivi conserva lo skin del GLB e i suoi LOD importati. Le armi
 	# sono nodi separati e restano visibili anche se il corpo viene scartato.
-	var web_body := Settings.web and char_name != "assassin"
+	var corpo_nemico := char_name != "assassin"
 	for c in sk.find_children("*", "MeshInstance3D", true, false):
-		if web_body:
-			c.custom_aabb = c.mesh.get_aabb().grow(1.0)
+		if corpo_nemico:
+			c.custom_aabb = c.mesh.get_aabb().grow(1.5)
 		elif Settings.mobile and not lite and not ritratto:
 			# Dettaglio del volto e delle mani anche in gioco sui profili alti.
 			var primo_piano := char_name == "assassin" and int(Settings.v.quality) >= 2 and c.name in ["m_head","m_gloves"]

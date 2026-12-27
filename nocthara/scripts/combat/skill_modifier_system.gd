@@ -15,24 +15,35 @@ func serialize() -> Dictionary:
 
 func deserialize(d: Dictionary) -> void:
 	mods = d.duplicate(true)
+	# Conserva livello e mutazione delle vecchie discese, converti le infusioni fuori classe.
+	for sid in mods:
+		var arma:=LivingDB.arma_di(sid)
+		if arma=="": continue
+		var m:Dictionary=mods[sid]
+		var pool:Array=LivingDB.INFUSIONI[arma]
+		if m.get("essence","")!="" and m.essence not in pool: m.essence=pool[0]
+		if m.get("behavior","")!="" and m.behavior not in LivingDB.STILI[arma]:
+			m.behavior=LivingDB.compatible_behaviors(sid)[0]
 	_cd.clear()
 
 func get_mod(skill_id: String) -> Dictionary:
 	return mods.get(skill_id, {"essence": "", "behavior": "", "mutation": "", "level": 0})
 
 func set_essence(skill_id: String, ess: String) -> void:
+	if ess!="" and ess not in LivingDB.INFUSIONI.get(LivingDB.arma_di(skill_id),[]): return
 	var m := get_mod(skill_id).duplicate()
 	m.essence = ess
 	mods[skill_id] = m
 
 func set_behavior(skill_id: String, beh: String) -> void:
+	if beh!="" and beh not in LivingDB.compatible_behaviors(skill_id): return
 	var m := get_mod(skill_id).duplicate()
 	m.behavior = beh
 	mods[skill_id] = m
 
 func set_mutation(skill_id: String, mut_id: String) -> void:
 	var md: Dictionary = LivingDB.mutations().get(mut_id, {})
-	if md.is_empty():
+	if md.is_empty() or md.skill!=skill_id:
 		return
 	var m := get_mod(skill_id).duplicate()
 	m.mutation = mut_id
@@ -53,13 +64,13 @@ func dmg_bonus(skill_id: String) -> float:
 	var b := 1.0 + 0.14 * float(m.level)
 	if m.mutation != "":
 		b += 0.18
-	if m.essence == "ombra":
+	if m.essence in ["ombra","acciaio"]:
 		b += 0.12
 	return b
 
 func cd_mult(skill_id: String) -> float:
 	var m := get_mod(skill_id)
-	return maxf(0.68, 1.0 - 0.05 * float(m.level))
+	return maxf(0.60, (1.0 - 0.05 * float(m.level)) * (.9 if m.essence=="vento" else 1.0))
 
 func display_title(skill_id: String, base_name: String) -> String:
 	var m := get_mod(skill_id)
@@ -124,11 +135,11 @@ func on_cast(p: Player, skill_id: String, dir: Vector3) -> void:
 							VFX.at(2, VFX.flare.bind(e.center(), 1.3, Color("f5e0ff"), 0.16))
 					Audio.play("flash", (p1 + p2) * 0.5, 1.32))
 			"mut_spade_ghiaccio":
-				# Mille Spade genera cristalli Hades sui nemici colpiti che poi esplodono
+				# Mille Spade genera cristalli sui nemici colpiti che poi esplodono
 				_defer(p, 0.55, func():
 					for e in p.area(p.global_position, 7.5):
 						if pool:
-							pool.cristallo_hades(e.global_position, 1.15, 0.72)
+							pool.cristallo_astra(e.global_position, 1.15, 0.72)
 						p.deal(e, 1.15, {"src": skill_id, "type": "ice", "kb": 1.6})
 						e.add_status("slow", 2.0, {"v": 0.45})
 					VFX.at(2, VFX.ring.bind(p.global_position, 7.2, Color("48d8ff"), 0.36))
@@ -178,7 +189,7 @@ func on_cast(p: Player, skill_id: String, dir: Vector3) -> void:
 					for k in 3:
 						var sp := land + Vector3(cos(k * TAU / 3.0), 0, sin(k * TAU / 3.0)) * 2.1
 						if pool:
-							pool.fiamma_hades(sp, 1.45, 0.85)
+							pool.fiamma_astra(sp, 1.45, 0.85)
 					if pool:
 						pool.add_zone(land, 4.4, 3.0, 0.6, Color("ff6218"), "sun", func(zp: Vector3, zr: float):
 							for e in p.area(zp, zr):
@@ -208,7 +219,7 @@ func on_cast(p: Player, skill_id: String, dir: Vector3) -> void:
 				_defer(p, 0.28, func():
 					var target_p: Vector3 = Run.cur.ray_floor(origin, d, 6.2)
 					if pool:
-						pool.fiamma_hades(target_p, 1.85, 0.9)
+						pool.fiamma_astra(target_p, 1.85, 0.9)
 						pool.add_zone(target_p, 4.8, 3.6, 0.65, Color("ff6218"), "sun", func(zp: Vector3, zr: float):
 							VFX.at(2, VFX.ring.bind(zp, zr, Color("ff7828"), 0.26))
 							for e in p.area(zp, zr):
@@ -221,7 +232,7 @@ func on_cast(p: Player, skill_id: String, dir: Vector3) -> void:
 					for k in mini(hits.size(), 3):
 						var e: Enemy = hits[k]
 						if pool:
-							pool.cristallo_hades(e.global_position, 1.0, 0.65)
+							pool.cristallo_astra(e.global_position, 1.0, 0.65)
 						p.deal(e, 0.95, {"src": skill_id, "type": "ice", "kb": 1.2}))
 			"mut_catena_tempesta":
 				_defer(p, 0.28, func():
@@ -341,13 +352,17 @@ func on_hit(p: Player, skill_id: String, e: Enemy, dmg: float) -> void:
 				p.heal(p.max_hp * 0.03)
 		"fuoco":
 			if pool:
-				pool.fiamma_hades(e.global_position, 0.85, 0.42)
+				pool.fiamma_astra(e.global_position, 0.85, 0.42)
 			e.add_status("burn", 3.0, {"dps": maxf(dmg * 0.22, p.s.atk * 0.32)})
 		"ghiaccio":
 			e.add_status("slow", 2.4, {"v": 0.45})
 			if pool:
-				pool.cristallo_hades(e.global_position, 0.72, 0.48)
-		"fulmine":
+				pool.cristallo_astra(e.global_position, 0.72, 0.48)
+		"spine":
+			e.add_status("bleed",3.0,{"dps":maxf(dmg*.18,p.s.atk*.28)})
+		"filo":
+			e.add_status("slow",2.0,{"v":.35})
+		"fulmine","tempesta":
 			var cnt := 0
 			for other in p.area(e.global_position, 5.0):
 				if other == e or other.dead:

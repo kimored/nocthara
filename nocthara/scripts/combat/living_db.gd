@@ -62,6 +62,27 @@ static func mutations_for_discipline(disc: String) -> Array:
 	return out
 
 ## Compatibilità reale dei comportamenti in base alla natura dell'abilità (evita combinazioni senza senso)
+const INFUSIONI := {
+	"pugnali":["ombra","veleno","vuoto"], "katana":["acciaio","vento"],
+	"falce":["sangue","tempesta"], "shuriken":["spine","filo"],
+	"mago":["fuoco","ghiaccio","fulmine"]
+}
+const STILI := {
+	"pugnali":["duplicazione","risucchio","detonazione"],
+	"katana":["ritorno","catena","detonazione"],
+	"falce":["catena","risucchio","persistenza","ritorno","detonazione"],
+	"shuriken":["divisione","ritorno","rimbalzo","inseguimento","detonazione","risucchio"],
+	"mago":["persistenza","catena","rimbalzo","detonazione"]
+}
+static func arma_di(sid:String) -> String:
+	for id in disciplines():
+		if sid in discipline_skills(id) or sid in discipline_ults(id): return id
+	return ""
+
+static func reliquie_per(id:String) -> Array:
+	var esclusive:={"specchio_ordine":"pugnali","sigillo_riflesso":"pugnali","velo_sicario":"pugnali","anello_ritorno":"shuriken","cuore_tempesta":"falce","braciere_eclissi":"mago"}
+	return relics().keys().filter(func(k): return esclusive.get(k,id)==id)
+
 static func compatible_behaviors(skill_id: String) -> Array:
 	var proj_skills := ["knives", "kat1", "kat10", "fal8", "shu0", "shu1", "shu2", "shu4", "shu6", "shu7", "shu10", "mag0", "mag1", "mag4", "mag8"]
 	var dash_skills := ["shadowstep", "flashcut", "chain", "kat0", "kat5", "kat7", "kat11", "fal2", "fal6", "fal11", "shu5", "mag2"]
@@ -77,7 +98,8 @@ static func compatible_behaviors(skill_id: String) -> Array:
 	for b in out:
 		if not b in uniq:
 			uniq.append(b)
-	return uniq
+	var filtri:Array=STILI.get(arma_di(skill_id),uniq)
+	return uniq.filter(func(k): return k in filtri)
 
 static func skill_element(skill_id: String) -> String:
 	if skill_id in ["mag0", "mag1", "mag2", "mag3"]:

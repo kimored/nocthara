@@ -1514,7 +1514,7 @@ func _shu11(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 # MAGO (A MANI NUDE) — BANCO 1: FUOCO | BANCO 2: GHIACCIO | BANCO 3: FULMINI
 # ==============================================================================
 
-## mag0 [FUOCO HADES]: Esplosione Solare (onda di fuoco dipinta -> tripla colonna di fuoco Hades + braci!)
+## mag0 [FUOCO]: Esplosione Solare (onda di fuoco dipinta -> tripla colonna di fuoco + braci!)
 func _mag0(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	var c:=Color("ff5a14")
 	var ev := func():
@@ -1524,15 +1524,15 @@ func _mag0(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		var t: Enemy=p.nearest(p.global_position,v.rng,d,90)
 		var boom: Vector3=t.global_position if t else Run.cur.ray_floor(p.global_position,d,8.5)
 		VFX.at(2,VFX.burst.bind("fire",orig,d,c,1.3))
-		Run.cur.call("onda_fuoco_hades",orig,d,orig.distance_to(boom),.24,1.45)
+		Run.cur.call("onda_fuoco_astra",orig,d,orig.distance_to(boom),.24,1.45)
 		Audio.play("fire",orig,1.0)
 		var det := func(_f):
 			if p.dead: return
 			Audio.play("blast",boom,.92)
-			Run.cur.call("fiamma_hades",boom,2.2,.75)
+			Run.cur.call("fiamma_astra",boom,2.2,.75)
 			for k in 3:
 				var a_:=k*TAU/3.0
-				Run.cur.call("fiamma_hades",boom+Vector3(sin(a_),0,cos(a_))*1.6,1.45,.65)
+				Run.cur.call("fiamma_astra",boom+Vector3(sin(a_),0,cos(a_))*1.6,1.45,.65)
 			VFX.pri=2
 			VFX.burst("fire",boom+Vector3.UP*.5,Vector3.UP,c,2.4)
 			VFX.burst("ember",boom+Vector3.UP*.6,Vector3.UP,Color("ffc038"),2.0)
@@ -1548,7 +1548,7 @@ func _mag0(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 			var burn_tick := func(_bf):
 				if p.dead: return
 				var pt:=boom+Vector3(randf_range(-1.8,1.8),0,randf_range(-1.8,1.8))
-				Run.cur.call("fiamma_hades",pt,1.1,.45)
+				Run.cur.call("fiamma_astra",pt,1.1,.45)
 				for e in p.area(boom,3.8):
 					if not Run.cur.layout.muro(boom,e.global_position):
 						p.deal(e,v.mult*.28,{"src":"mag0","type":"fire","kb":.3})
@@ -1557,7 +1557,7 @@ func _mag0(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	p.gesto(2,d,.46,.16,.55,ev,0.0,{"ca":.36,"can":.42})
 	return true
 
-## mag1 [FUOCO HADES]: Soffio del Drago (6 ondate di lingue di fuoco dipinte a ventaglio continuo!)
+## mag1 [FUOCO]: Soffio del Drago (6 ondate di lingue di fuoco dipinte a ventaglio continuo!)
 func _mag1(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	var c:=Color("ff6818")
 	var flame_tick := func(idx: int):
@@ -1566,8 +1566,8 @@ func _mag1(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		var orig: Vector3=p.center()+d*.75
 		var yaw_:=atan2(d.x,d.z)
 		var wd:=d.rotated(Vector3.UP,randf_range(-.22,.22))
-		Run.cur.call("onda_fuoco_hades",orig,wd,8.0,.28,1.35)
-		Run.cur.call("fiamma_hades",p.global_position+wd*(2.5+idx*.9),1.4,.42)
+		Run.cur.call("onda_fuoco_astra",orig,wd,8.0,.28,1.35)
+		Run.cur.call("fiamma_astra",p.global_position+wd*(2.5+idx*.9),1.4,.42)
 		VFX.pri=2
 		VFX.burst("fire",orig+d*(1.2+idx*.7),d,c,1.6)
 		VFX.burst("ember",orig+d*(1.8+idx*.8),d,Color("ffd040"),1.4)
@@ -1584,7 +1584,7 @@ func _mag1(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		p.act.ev.append([.12+k*.11,flame_tick.bind(k)])
 	return true
 
-## mag2 [FUOCO HADES]: Passo di Cenere (scatto infuocato che lascia 4 colonne di fuoco Hades in fila!)
+## mag2 [FUOCO]: Passo di Cenere (scatto infuocato che lascia 4 colonne di fuoco in fila!)
 func _mag2(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	var c:=Color("ff5410")
 	var ev := func():
@@ -1593,7 +1593,7 @@ func _mag2(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		var a: Vector3=p.global_position
 		var b: Vector3=Run.cur.ray_floor(a,d,v.rng)
 		var dist: float=a.distance_to(b)
-		Run.cur.call("fiamma_hades",a,1.8,.65)
+		Run.cur.call("fiamma_astra",a,1.8,.65)
 		VFX.at(2,VFX.ring.bind(a,3.8,c,.32))
 		for e in p.area(a,3.8):
 			if not Run.cur.layout.muro(a,e.global_position):
@@ -1602,7 +1602,7 @@ func _mag2(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		p.global_position=b
 		p.reset_physics_interpolation()
 		for k in 4:
-			Run.cur.call("fiamma_hades",a.lerp(b,float(k+1)/4.0),1.45,.70+k*.1)
+			Run.cur.call("fiamma_astra",a.lerp(b,float(k+1)/4.0),1.45,.70+k*.1)
 		VFX.at(2,VFX.scar.bind((a+b)*.5,atan2(d.x,d.z),dist+1.2,c,2.4,.95))
 		VFX.at(2,VFX.ring.bind(b,4.4,Color("ffc840"),.36))
 		Audio.play("blast",b,1.05)
@@ -1612,7 +1612,7 @@ func _mag2(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		var path_burn := func(_f):
 			if p.dead: return
 			var pt: Vector3=a.lerp(b,randf())
-			Run.cur.call("fiamma_hades",pt,1.15,.45)
+			Run.cur.call("fiamma_astra",pt,1.15,.45)
 			for e in Run.cur.near_enemies(a.lerp(b,.5),dist*.6+2.0):
 				if not e.dead and Geometry3D.get_closest_point_to_segment(e.global_position,a,b).distance_to(e.global_position)<1.6+e.radius:
 					p.deal(e,v.mult*.25,{"src":"mag2","type":"fire","kb":.2})
@@ -1621,7 +1621,7 @@ func _mag2(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	p.gesto(5,d,.38,.12,.40,ev,0.0,{"inv":.45,"ca":.28,"can":.34})
 	return true
 
-## mag4 [GHIACCIO HADES]: Lance di Ghiaccio (5 lance dipinte a china perforanti a ventaglio!)
+## mag4 [GHIACCIO]: Lance di Ghiaccio (5 lance dipinte a china perforanti a ventaglio!)
 func _mag4(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	var c:=Color("48d8ff")
 	var ev := func():
@@ -1634,7 +1634,7 @@ func _mag4(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 			var ang: float=(k-2)*.18
 			var wd:=d.rotated(Vector3.UP,ang)
 			Projectile.fire(p,orig,wd,{"kind":"blade","spd":26.0,"life":.46,"mult":v.mult*1.25,"pierce":true,"r":.75,"col":c,"src":"mag4"})
-			Run.cur.call("lancia_ghiaccio_hades",orig,wd,11.5,.36,1.25)
+			Run.cur.call("lancia_ghiaccio_astra",orig,wd,11.5,.36,1.25)
 		for e in p.area(p.global_position+d*3.5,6.0,d,75):
 			if not Run.cur.layout.muro(p.global_position,e.global_position):
 				e.add_status("slow",2.5,{"v":.35})
@@ -1642,7 +1642,7 @@ func _mag4(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	p.gesto(2,d,.42,.16,.55,ev,0.0,{"ca":.32,"can":.38})
 	return true
 
-## mag5 [GHIACCIO HADES]: Spuntoni Glaciali (3 ondate di cristalli dipinti a china che sbocciano dal suolo!)
+## mag5 [GHIACCIO]: Spuntoni Glaciali (3 ondate di cristalli dipinti a china che sbocciano dal suolo!)
 func _mag5(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	var c:=Color("48d8ff")
 	var origin: Vector3=p.global_position
@@ -1658,7 +1658,7 @@ func _mag5(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 				Audio.play("blast",wp,1.25+wave_i*.08)
 				for s in [-1.3,0.0,1.3]:
 					var sp: Vector3=wp+side*(s*(1.0+wave_i*.35))
-					Run.cur.call("cristallo_hades",sp,1.45+wave_i*.28,1.05)
+					Run.cur.call("cristallo_astra",sp,1.45+wave_i*.28,1.05)
 				VFX.at(2,VFX.burst.bind("shard",wp+Vector3.UP*.8,Vector3.UP,Color("e4fbff"),1.8))
 				VFX.at(2,VFX.ring.bind(wp,3.4+wave_i*.5,c,.32))
 				for e in p.area(wp,3.5+wave_i*.4):
@@ -1670,7 +1670,7 @@ func _mag5(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	p.gesto(6,d,.46,.18,.40,ev,0.0,{"ca":.36,"can":.42})
 	return true
 
-## mag6 [GHIACCIO HADES]: Nova Glaciale (corona di 8 cristalli dipinti a china + congelamento totale 1.5s!)
+## mag6 [GHIACCIO]: Nova Glaciale (corona di 8 cristalli dipinti a china + congelamento totale 1.5s!)
 func _mag6(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	var c:=Color("58e0ff")
 	var ev := func():
@@ -1686,7 +1686,7 @@ func _mag6(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		for k in 8:
 			var a_:=k*TAU/8.0
 			var sp:=pos_+Vector3(sin(a_),0,cos(a_))*3.6
-			Run.cur.call("cristallo_hades",sp,1.75,1.15)
+			Run.cur.call("cristallo_astra",sp,1.75,1.15)
 		Audio.play("perfect",pos_,1.2)
 		Audio.play("blast",pos_,1.3)
 		for e in p.area(pos_,6.0):
@@ -1801,13 +1801,13 @@ func _mag9(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	p.gesto(4,d,.44,.16,.45,ev,0.0,{"ca":.34,"can":.40})
 	return true
 
-## mag3 [FINALE 1 — FUOCO HADES]: Inferno Cataclismico (8 pilastri di fuoco dipinti a spirale + 8 lingue radiali!)
+## mag3 [FINALE 1 — FUOCO]: Inferno Cataclismico (8 pilastri di fuoco dipinti a spirale + 8 lingue radiali!)
 func _mag3(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	var origin: Vector3=p.global_position
 	var c:=Color("ff5a14")
 	Run.cur.darken(3.2)
 	Audio.play("ult",origin,.88)
-	Run.cur.call("fiamma_hades",origin,2.2,.85)
+	Run.cur.call("fiamma_astra",origin,2.2,.85)
 	var pillar_wave := func(mi: int):
 		if p.dead: return
 		p.colpi_lab+=1
@@ -1815,7 +1815,7 @@ func _mag3(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		var ang: float=mi*TAU/6.0
 		var pt: Vector3=foes[mi%foes.size()].global_position if foes.size() else origin+Vector3(sin(ang),0,cos(ang))*5.2
 		Audio.play("blast",pt,.85+mi*.04)
-		Run.cur.call("fiamma_hades",pt,2.5,.85)
+		Run.cur.call("fiamma_astra",pt,2.5,.85)
 		VFX.pri=2
 		VFX.burst("fire",pt+Vector3.UP*.6,Vector3.UP,c,2.6)
 		VFX.burst("ember",pt+Vector3.UP*.8,Vector3.UP,Color("ffd24a"),2.0)
@@ -1832,8 +1832,8 @@ func _mag3(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		for k in 8:
 			var a_:=k*TAU/8.0
 			var rd:=Vector3(sin(a_),0,cos(a_))
-			Run.cur.call("onda_fuoco_hades",origin+Vector3.UP*.8,rd,9.0,.36,1.65)
-			Run.cur.call("fiamma_hades",origin+rd*5.5,2.2,.75)
+			Run.cur.call("onda_fuoco_astra",origin+Vector3.UP*.8,rd,9.0,.36,1.65)
+			Run.cur.call("fiamma_astra",origin+rd*5.5,2.2,.75)
 		VFX.pri=2
 		VFX.ring(origin,9.5,c,.50)
 		VFX.ring(origin,6.5,Color("ffd860"),.38)
@@ -1855,7 +1855,7 @@ func _mag3(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	p.start({"a":"dominion","full":true,"rs":1.0,"lab":4,"lab_serial":p.lab_serial,"dir":d,"dur":1.62,"hit":1.36,"walk":0.0,"inv":1.80,"nododge":true,"ca":1.50,"can":1.56,"ev":evs})
 	return true
 
-## mag10 [FINALE 2 — GHIACCIO HADES]: Era Glaciale (16 cristalli dipinti a china + 8 lance radiali -> frantumazione totale!)
+## mag10 [FINALE 2 — GHIACCIO]: Era Glaciale (16 cristalli dipinti a china + 8 lance radiali -> frantumazione totale!)
 func _mag10(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 	var origin: Vector3=p.global_position
 	var c:=Color("48d8ff")
@@ -1868,7 +1868,7 @@ func _mag10(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		VFX.at(2,VFX.ring.bind(origin,5.2,c,.45))
 		for k in 8:
 			var a_:=k*TAU/8.0
-			Run.cur.call("cristallo_hades",origin+Vector3(sin(a_),0,cos(a_))*4.0,2.0,1.15)
+			Run.cur.call("cristallo_astra",origin+Vector3(sin(a_),0,cos(a_))*4.0,2.0,1.15)
 		for e in p.area(origin,5.5):
 			if not Run.cur.layout.muro(origin,e.global_position):
 				p.deal(e,v.mult*.9,{"src":"mag10","type":"shadow","kb":1.0})
@@ -1880,7 +1880,7 @@ func _mag10(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		VFX.at(2,VFX.ring.bind(origin,9.2,Color("e4fbff"),.50))
 		for k in 8:
 			var a_:=k*TAU/8.0+PI/8.0
-			Run.cur.call("cristallo_hades",origin+Vector3(sin(a_),0,cos(a_))*7.6,2.5,.95)
+			Run.cur.call("cristallo_astra",origin+Vector3(sin(a_),0,cos(a_))*7.6,2.5,.95)
 		for e in p.area(origin,9.5):
 			if not Run.cur.layout.muro(origin,e.global_position):
 				p.deal(e,v.mult*.9,{"src":"mag10","type":"shadow","kb":1.0})
@@ -1890,7 +1890,7 @@ func _mag10(v: Dictionary,d: Vector3,_pos: Vector3,_dir: Vector3) -> bool:
 		Audio.play("blast",origin,1.25)
 		for k in 8:
 			var a_:=k*TAU/8.0
-			Run.cur.call("lancia_ghiaccio_hades",origin+Vector3.UP*.9,Vector3(sin(a_),0,cos(a_)),9.5,.32,1.5)
+			Run.cur.call("lancia_ghiaccio_astra",origin+Vector3.UP*.9,Vector3(sin(a_),0,cos(a_)),9.5,.32,1.5)
 		VFX.pri=2
 		VFX.burst("shard",origin+Vector3.UP*1.0,Vector3.UP,Color("e4fbff"),3.8)
 		VFX.ring(origin,9.5,Color("ffffff"),.48)

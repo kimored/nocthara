@@ -245,6 +245,7 @@ func verify_critical_reachability(blocked_cors: Dictionary, collapsed_rooms: Dic
 		return false
 	var sig_count := 0
 	for r in rooms:
+		if r.tipo in ["segreta","mercante"] and not reach.has(r.id): return false
 		if r.tipo == "sigillo":
 			sig_count += 1
 			if not reach.has(r.id):
@@ -266,4 +267,6 @@ func can_collapse(room_id: int, current_room: int, blocked_cors: Dictionary, col
 	var reach := reachable_rooms(0, test_blk, test_col)
 	if not reach.has(current_room):
 		return false
-	return verify_critical_reachability(test_blk, test_col)
+	# Una scorciatoia aperta ora può chiudersi alla scelta successiva.
+	for c in range(tronchi,cors.size()): test_blk[c]=true
+	return reachable_rooms(0,test_blk,test_col).has(current_room) and verify_critical_reachability(test_blk, test_col)

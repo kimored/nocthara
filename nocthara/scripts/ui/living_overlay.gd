@@ -115,7 +115,7 @@ func _testata() -> void:
 		var b := Rect2(m - w * 0.5 + 170, 78, w - 194, 12)
 		var c := Color("ffd36a").lerp(PERICOLO, clampf(a * 1.3, 0, 1))
 		var lv: int = run.livello_allerta()
-		testo(Vector2(m - w * 0.5 + 18, 91), ["Allerta", "Allerta I", "Allerta II", "Allerta III"][lv], 19, CHIARO if lv == 0 else c)
+		testo(Vector2(m - w * 0.5 + 18, 91), "Allerta %d/100"%int(run.allerta), 18, CHIARO if lv == 0 else c)
 		draw_rect(b.grow(2), Color(0, 0, 0, 0.8))
 		draw_rect(Rect2(b.position, Vector2(b.size.x * a, b.size.y)), c)
 		for g in run.ALLERTA:
@@ -145,7 +145,7 @@ func _mappa() -> void:
 	var P := func(v: Vector3) -> Vector2: return o + box * 0.5 + (Vector2(v.x, v.z).rotated(Hub.CAM_YAW) - (mn + mx) * 0.5) * z
 	for i in L.cors.size():
 		var c: Dictionary = L.cors[i]
-		var noto: bool = run.state[c.a].seen or run.state[c.b].seen
+		var noto: bool = run.secret_unlocked if c.secret else (run.state[c.a].seen or run.state[c.b].seen)
 		if noto:
 			var chiuso: bool = run.sbarrati.get(i, false) or run.state[c.a].crollata or run.state[c.b].crollata
 			draw_line(P.call(L.rooms[c.a].c), P.call(L.rooms[c.b].c), Color(PERICOLO, 0.45) if chiuso else Color(0.75, 0.7, 0.9, 0.55), 2 if chiuso else 3, true)
@@ -182,9 +182,9 @@ func _righe_porta(c: int, r: int) -> Array:
 		return [["Scorciatoia murata", PERICOLO], ["Può riaprirsi decidendo un Sigillo", CHIARO]]
 	match tp:
 		"forgia": return [["Forgia delle Tecniche", ORO], ["Potenzia skill, modifica elementi e sinergie", CHIARO]]
-		"mercante": return [["Mercante dell'Ombra", ORO], ["Spendi Frammenti per reliquie e fiale", CHIARO]]
+		"mercante": return [["Mercante di Vael", ORO], ["Spendi Frammenti per reliquie e fiale", CHIARO]]
 		"santuario": return [["Santuario Muto", ACQUA], ["Esaurito" if s.santuario_usato else "Evento narrativo · Cura, Reliquia o Tributo", ORO]]
-		"segreta": return [["Camera Segreta aperta!", Color("e48aff")], ["Già svuotata" if s.segreta_aperta else "Premio: Mutazione Leggendaria + Reliquia", ORO]]
+		"segreta": return [["Camera Segreta aperta!", Color("e48aff")], ["Già svuotata" if s.segreta_aperta else "25 frammenti e un premio a scelta", ORO]]
 		"trono":
 			if run.rotti() < 3:
 				return [["Chiuso: Sigilli %d su 3" % run.rotti(), PERICOLO], ["Decidi tutti i Sigilli per sfidare Vhorgast", CHIARO]]

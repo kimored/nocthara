@@ -213,11 +213,11 @@ func spada_spettrale(origin: Vector3, dir: Vector3, dist := 7.0, dur := 0.28, sc
 	vfx_pool.spada_spettrale(origin, dir, dist, dur, scale_v)
 func lancia_shuriken(origin: Vector3, dir: Vector3, dist := 10.0, dur := 0.45, scale_v := 1.0, spin_turns := 4.0) -> void:
 	vfx_pool.lancia_shuriken(origin, dir, dist, dur, scale_v, spin_turns)
-func fiamma_hades(pos: Vector3, scale_v := 1.0, dur := 0.55) -> void:
-	vfx_pool.fiamma_hades(pos, scale_v, dur)
-func onda_fuoco_hades(origin: Vector3, dir: Vector3, dist := 10.0, dur := 0.42, scale_v := 0.9) -> void:
-	vfx_pool.onda_fuoco_hades(origin, dir, dist, dur, scale_v)
-func cristallo_hades(pos: Vector3, scale_v := 1.0, dur := 0.85) -> void:
-	vfx_pool.cristallo_hades(pos, scale_v, dur)
-func lancia_ghiaccio_hades(origin: Vector3, dir: Vector3, dist := 11.0, dur := 0.36, scale_v := 0.85) -> void:
-	vfx_pool.lancia_ghiaccio_hades(origin, dir, dist, dur, scale_v)
+func fiamma_astra(pos: Vector3, scale_v := 1.0, dur := 0.55) -> void:
+	vfx_pool.fiamma_astra(pos, scale_v, dur)
+func onda_fuoco_astra(origin: Vector3, dir: Vector3, dist := 10.0, dur := 0.42, scale_v := 0.9) -> void:
+	vfx_pool.onda_fuoco_astra(origin, dir, dist, dur, scale_v)
+func cristallo_astra(pos: Vector3, scale_v := 1.0, dur := 0.85) -> void:
+	vfx_pool.cristallo_astra(pos, scale_v, dur)
+func lancia_ghiaccio_astra(origin: Vector3, dir: Vector3, dist := 11.0, dur := 0.36, scale_v := 0.85) -> void:
+	vfx_pool.lancia_ghiaccio_astra(origin, dir, dist, dur, scale_v)

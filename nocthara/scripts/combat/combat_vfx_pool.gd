@@ -1,6 +1,6 @@
 class_name CombatVfxPool extends Node3D
 ## Pool 3D condiviso per gli effetti delle 5 discipline e delle mutazioni della Forgia:
-## fulmini, katane spettrali, shuriken rotanti, fiamme/cristalli Hades e nuclei persistenti.
+## fulmini, katane spettrali, shuriken rotanti, fiamme/cristalli e nuclei persistenti.
 ## Zero allocazioni a runtime, rilascio pulito in _exit_tree().
 const Armi := preload("res://scripts/actors/armi.gd")
 
@@ -10,10 +10,10 @@ var spettri: Array[MeshInstance3D] = []
 var spettro_i := 0
 var shurikens: Array[MeshInstance3D] = []
 var shuriken_i := 0
-var hades_fire: Array[MeshInstance3D] = []
-var hades_fire_i := 0
-var hades_ice: Array[MeshInstance3D] = []
-var hades_ice_i := 0
+var astra_fire: Array[MeshInstance3D] = []
+var astra_fire_i := 0
+var astra_ice: Array[MeshInstance3D] = []
+var astra_ice_i := 0
 var bolt_shapes: Array[ArrayMesh] = []
 var zones: Array[Dictionary] = []
 
@@ -21,7 +21,7 @@ func _ready() -> void:
 	_crea_bolt()
 	_crea_spettri()
 	_crea_shurikens()
-	_crea_hades_fx()
+	_crea_astra_fx()
 
 func _exit_tree() -> void:
 	zones.clear()
@@ -29,12 +29,12 @@ func _exit_tree() -> void:
 	bolt_shapes.clear()
 	spettri.clear()
 	shurikens.clear()
-	hades_fire.clear()
-	hades_ice.clear()
+	astra_fire.clear()
+	astra_ice.clear()
 
 func clear_all() -> void:
 	zones.clear()
-	for pool in [bolt, spettri, shurikens, hades_fire, hades_ice]:
+	for pool in [bolt, spettri, shurikens, astra_fire, astra_ice]:
 		for item in pool:
 			if is_instance_valid(item):
 				item.visible = false
@@ -125,7 +125,7 @@ func _crea_shurikens() -> void:
 		add_child(m)
 		shurikens.append(m)
 
-func _crea_hades_fx() -> void:
+func _crea_astra_fx() -> void:
 	var build_card := func(mat: Material, half_w: float, h: float) -> ArrayMesh:
 		var st := SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
@@ -137,8 +137,8 @@ func _crea_hades_fx() -> void:
 				st.set_uv(item[1])
 				st.add_vertex(item[0])
 		return st.commit()
-	var fire_mesh: ArrayMesh = build_card.call(Mats.shader("lab_hades_fire"), 0.85, 2.25)
-	var ice_mesh: ArrayMesh = build_card.call(Mats.shader("lab_hades_ice"), 0.65, 2.10)
+	var fire_mesh: ArrayMesh = build_card.call(Mats.shader("lab_astra_fire"), 0.85, 2.25)
+	var ice_mesh: ArrayMesh = build_card.call(Mats.shader("lab_astra_ice"), 0.65, 2.10)
 	var n := 20 if Settings.mobile else 28
 	for i in n:
 		var mf := MeshInstance3D.new()
@@ -147,20 +147,20 @@ func _crea_hades_fx() -> void:
 		mf.visible = false
 		mf.set_meta("t", 0.0)
 		add_child(mf)
-		hades_fire.append(mf)
+		astra_fire.append(mf)
 		var mi := MeshInstance3D.new()
 		mi.mesh = ice_mesh
 		mi.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		mi.visible = false
 		mi.set_meta("t", 0.0)
 		add_child(mi)
-		hades_ice.append(mi)
+		astra_ice.append(mi)
 
-func fiamma_hades(pos: Vector3, scale_v := 1.0, dur := 0.55) -> void:
-	if hades_fire.is_empty():
+func fiamma_astra(pos: Vector3, scale_v := 1.0, dur := 0.55) -> void:
+	if astra_fire.is_empty():
 		return
-	var m := hades_fire[hades_fire_i]
-	hades_fire_i = (hades_fire_i + 1) % hades_fire.size()
+	var m := astra_fire[astra_fire_i]
+	astra_fire_i = (astra_fire_i + 1) % astra_fire.size()
 	m.position = Vector3(pos.x, 0.02, pos.z)
 	m.rotation = Vector3(0.0, randf() * TAU, 0.0)
 	m.scale = Vector3.ONE * scale_v
@@ -172,11 +172,11 @@ func fiamma_hades(pos: Vector3, scale_v := 1.0, dur := 0.55) -> void:
 	m.set_instance_shader_parameter("prog", 0.0)
 	m.visible = true
 
-func onda_fuoco_hades(origin: Vector3, dir: Vector3, dist := 10.0, dur := 0.42, scale_v := 0.9) -> void:
-	if hades_fire.is_empty():
+func onda_fuoco_astra(origin: Vector3, dir: Vector3, dist := 10.0, dur := 0.42, scale_v := 0.9) -> void:
+	if astra_fire.is_empty():
 		return
-	var m := hades_fire[hades_fire_i]
-	hades_fire_i = (hades_fire_i + 1) % hades_fire.size()
+	var m := astra_fire[astra_fire_i]
+	astra_fire_i = (astra_fire_i + 1) % astra_fire.size()
 	m.position = Vector3(origin.x, 0.05, origin.z)
 	m.rotation = Vector3(0.0, atan2(dir.x, dir.z), 0.0)
 	m.scale = Vector3.ONE * scale_v
@@ -188,11 +188,11 @@ func onda_fuoco_hades(origin: Vector3, dir: Vector3, dist := 10.0, dur := 0.42, 
 	m.set_instance_shader_parameter("prog", 0.0)
 	m.visible = true
 
-func cristallo_hades(pos: Vector3, scale_v := 1.0, dur := 0.85) -> void:
-	if hades_ice.is_empty():
+func cristallo_astra(pos: Vector3, scale_v := 1.0, dur := 0.85) -> void:
+	if astra_ice.is_empty():
 		return
-	var m := hades_ice[hades_ice_i]
-	hades_ice_i = (hades_ice_i + 1) % hades_ice.size()
+	var m := astra_ice[astra_ice_i]
+	astra_ice_i = (astra_ice_i + 1) % astra_ice.size()
 	m.position = Vector3(pos.x, 0.02, pos.z)
 	m.rotation = Vector3(randf_range(-0.14, 0.14), randf() * TAU, randf_range(-0.14, 0.14))
 	m.scale = Vector3(scale_v, 0.1, scale_v)
@@ -204,11 +204,11 @@ func cristallo_hades(pos: Vector3, scale_v := 1.0, dur := 0.85) -> void:
 	m.set_instance_shader_parameter("prog", 0.0)
 	m.visible = true
 
-func lancia_ghiaccio_hades(origin: Vector3, dir: Vector3, dist := 11.0, dur := 0.36, scale_v := 0.85) -> void:
-	if hades_ice.is_empty():
+func lancia_ghiaccio_astra(origin: Vector3, dir: Vector3, dist := 11.0, dur := 0.36, scale_v := 0.85) -> void:
+	if astra_ice.is_empty():
 		return
-	var m := hades_ice[hades_ice_i]
-	hades_ice_i = (hades_ice_i + 1) % hades_ice.size()
+	var m := astra_ice[astra_ice_i]
+	astra_ice_i = (astra_ice_i + 1) % astra_ice.size()
 	var dn := Vector3(dir.x, 0.0, dir.z).normalized()
 	m.position = origin
 	m.basis = Basis.looking_at(dn, Vector3.UP) * Basis(Vector3.RIGHT, -PI * 0.5)
@@ -335,7 +335,7 @@ func _process(dt: float) -> void:
 			var u := t / maxf(0.01, float(m.get_meta("d", 0.4)))
 			var sc: float = float(m.get_meta("base_s", 1.0)) * clampf(u * 3.0, 0.3, 1.0)
 			m.scale = Vector3.ONE * sc
-	for m in hades_fire:
+	for m in astra_fire:
 		var t: float = m.get_meta("t", 0.0)
 		if t <= 0.0:
 			continue
@@ -352,7 +352,7 @@ func _process(dt: float) -> void:
 			var bs: float = float(m.get_meta("base_s", 1.0))
 			var grow := clampf(p * 4.5, 0.25, 1.0)
 			m.scale = Vector3(bs * grow, bs * (0.4 + 0.85 * grow), bs * grow)
-	for m in hades_ice:
+	for m in astra_ice:
 		var t: float = m.get_meta("t", 0.0)
 		if t <= 0.0:
 			continue
@@ -379,8 +379,8 @@ func _process(dt: float) -> void:
 			if (z.fn as Callable).is_valid():
 				(z.fn as Callable).call(z.p, z.r)
 			if z.kind == "sun":
-				fiamma_hades(z.p, 1.15, 0.45)
+				fiamma_astra(z.p, 1.15, 0.45)
 			elif z.kind == "ice":
-				cristallo_hades(z.p + Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2)), 0.85, 0.55)
+				cristallo_astra(z.p + Vector3(randf_range(-1.2, 1.2), 0, randf_range(-1.2, 1.2)), 0.85, 0.55)
 		if z.t <= 0.0:
 			zones.erase(z)

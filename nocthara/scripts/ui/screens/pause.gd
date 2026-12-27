@@ -8,7 +8,16 @@ func _init() -> void:
 	modal = true
 	width = 560
 
+func _ready() -> void:
+	if args.get("guida",false):
+		pagina=5
+		width=1220
+	super()
+
 func build() -> void:
+	if pagina==5:
+		_guida()
+		return
 	if pagina >= 0:
 		_dettagli()
 		return
@@ -18,6 +27,7 @@ func build() -> void:
 	if Game.run and Game.run.player is Duellante:
 		body.add_child(UI.button("Bonus e malus", mostra.bind(0),380,23,"s_scroll"))
 	if is_living:
+		body.add_child(UI.button("Guida alla spedizione",mostra.bind(5),380,22,"s_eye"))
 		body.add_child(UI.button("Forgia & Build", func(): close(); (Game.run as LivingRun).apri_forgia(), 380, 22, "s_hammer"))
 		body.add_child(UI.button("Mappa Completa", func(): close(); Game.open("map"), 380, 22, "s_map"))
 	body.add_child(UI.button("Impostazioni", func(): Game.open("settings"), 380, 22, "s_gear"))
@@ -29,8 +39,36 @@ func build() -> void:
 	for c in body.get_children():
 		c.size_flags_horizontal = SIZE_SHRINK_CENTER
 
+func _guida() -> void:
+	var r:=Game.run as LivingRun
+	var livello:=r.livello_allerta()
+	var prossima:="Soglia massima" if livello==3 else "Prossima soglia a %d"%r.ALLERTA[livello][0]
+	body.add_child(UI.label("Il risveglio del Custode",39,UI.GOLD,true))
+	body.add_child(UI.label("Esplora le stanze e decidi il destino di tre Sigilli per aprire il Trono. Assorbirne uno apre anche la Camera Segreta.",24,UI.TXT,false,true))
+	body.add_child(UI.label("Allerta   %d / 100     ·     %s"%[int(r.allerta),prossima],27,Color("ffbb84"),true))
+	body.add_child(UI.label("Il rumore attira il Custode. Liberare una stanza di combattimento fa salire l’Allerta di 4 o 7 punti. Per ogni Sigillo scegli quanto rischiare.",22,UI.TXT,false,true))
+	var scelte:=UI.hbox([],14)
+	for t in ["Lascia   +10","Spezza   +20","Assorbi   +30"]:
+		var l:=UI.label(t,23,UI.GOLD)
+		l.horizontal_alignment=HORIZONTAL_ALIGNMENT_CENTER
+		scelte.add_child(UI.grow(UI.panel(l,"tip",12)))
+	body.add_child(scelte)
+	for i in 3:
+		var col:=Color("ff906c") if livello>i else UI.TXT
+		var titolo:=str(r.ALLERTA[i][0])+("   Attiva" if livello>i else "")
+		var soglia:=UI.label(titolo,22,col)
+		soglia.custom_minimum_size.x=152
+		var dettaglio:String=["Si attivano le trappole dormienti.","Un cacciatore élite entra nelle stanze normali, di difesa, con altari o trappole ancora da esplorare.","I nuovi nemici infliggono il 20% di danni in più. Due guardie si aggiungono al Trono."][i]
+		body.add_child(UI.hbox([soglia,UI.grow(UI.label(dettaglio,22,col,false,true))]))
+	body.add_child(UI.label("Il Mercante toglie 15 punti per 75 frammenti una volta per discesa. La preghiera al Santuario ne toglie 10. I frammenti della discesa sono separati da quelli permanenti del Rifugio.",21,Color("bde7df"),false,true))
+	body.add_child(UI.button("Inizia   ·   Guida disponibile in Pausa" if args.get("guida",false) else "Torna alla pausa",close,380,23,"s_arrow"))
+
 func close() -> void:
-	if pagina >= 0:
+	if args.get("guida",false):
+		Profile.d.guida_vael=true
+		if "--test-suite" not in OS.get_cmdline_user_args(): Profile.save_game()
+		super()
+	elif pagina >= 0:
 		mostra(-1)
 	else:
 		super()

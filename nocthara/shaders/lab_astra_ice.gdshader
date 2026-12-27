@@ -3,7 +3,7 @@ render_mode unshaded, depth_draw_never, cull_disabled, shadows_disabled, fog_dis
 instance uniform float prog = 0.0;
 global uniform float fx_gain;
 
-// Ghiaccio dipinto a mano in stile Hades (Demetra): cristalli affilati con contorno a china blu-notte e tagli bianchi.
+// Ghiaccio dipinto a mano a cristalli: cristalli affilati con contorno a china blu-notte e tagli bianchi.
 float spike(vec2 p, float w, float h) {
 	float y = clamp(p.y / h, 0.0, 1.0);
 	float half_w = w * (y < 0.25 ? mix(0.65, 1.0, y / 0.25) : mix(1.0, 0.0, (y - 0.25) / 0.75));

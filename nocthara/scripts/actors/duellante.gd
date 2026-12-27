@@ -2,7 +2,7 @@ class_name Duellante extends Player
 ## Protagonista definitivo delle 5 discipline dell'Ordine Muto:
 ## Pugnali (Assassino), Katana (Samurai), Falce (Berserker), Shuriken (Shinobi), Mago (Elementale).
 ## Conserva tutte le animazioni, IK a 2 mani (Katana/Falce), Rig nativo (Pugnali/Shuriken/Mago),
-## combo, shader neon/Hades, meccaniche esclusive, carica Ultimate, Forgia, Sinergie e Reliquie.
+## combo, shader neon, meccaniche esclusive, carica Ultimate, Forgia, Sinergie e Reliquie.
 const Armi := preload("res://scripts/actors/armi.gd")
 const Pose := preload("res://scripts/actors/pose.gd")
 const Tecniche := preload("res://scripts/actors/living_skills.gd")
@@ -626,10 +626,10 @@ func _attack_mago() -> void:
 				for a in angs:
 					var wd := d.rotated(Vector3.UP, a)
 					Projectile.fire(self, orig, wd, {"kind": "blade", "spd": 23.0, "life": 0.48, "mult": 1.15 if i < 2 else 0.95, "pierce": false, "r": 0.75, "col": c, "src": "atk"})
-					Run.cur.call("onda_fuoco_hades", orig, wd, 10.0, 0.36, 0.75)
+					Run.cur.call("onda_fuoco_astra", orig, wd, 10.0, 0.36, 0.75)
 			else:
 				var boom: Vector3 = t.global_position if t else Run.cur.ray_floor(global_position, d, 8.0)
-				Run.cur.call("fiamma_hades", boom, 1.65, 0.62)
+				Run.cur.call("fiamma_astra", boom, 1.65, 0.62)
 				VFX.at(2, VFX.burst.bind("fire", boom + Vector3.UP * 0.4, Vector3.UP, c, 1.8))
 				VFX.at(2, VFX.burst.bind("ember", boom + Vector3.UP * 0.5, Vector3.UP, Color("ffaa28"), 1.4))
 				VFX.at(2, VFX.ring.bind(boom, 3.6, c, 0.30))
@@ -645,12 +645,12 @@ func _attack_mago() -> void:
 				for a in angs:
 					var wd := d.rotated(Vector3.UP, a)
 					Projectile.fire(self, orig, wd, {"kind": "blade", "spd": 25.0, "life": 0.46, "mult": 1.1 if i < 2 else 0.95, "pierce": i == 2, "r": 0.65, "col": c, "src": "atk"})
-					Run.cur.call("lancia_ghiaccio_hades", orig, wd, 10.5, 0.36, 0.80)
+					Run.cur.call("lancia_ghiaccio_astra", orig, wd, 10.5, 0.36, 0.80)
 			else:
 				var boom: Vector3 = t.global_position if t else Run.cur.ray_floor(global_position, d, 7.5)
 				for k in 3:
 					var sp := boom + Vector3(cos(k * TAU / 3.0), 0, sin(k * TAU / 3.0)) * 1.1
-					Run.cur.call("cristallo_hades", sp, 1.25, 0.80)
+					Run.cur.call("cristallo_astra", sp, 1.25, 0.80)
 				VFX.at(2, VFX.burst.bind("shard", boom + Vector3.UP * 0.6, Vector3.UP, Color("d8f8ff"), 1.6))
 				VFX.at(2, VFX.ring.bind(boom, 3.6, c, 0.30))
 				for e in area(boom, 3.6):

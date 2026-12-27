@@ -62,12 +62,17 @@
     }
   },
   "essences": {
-    "ombra":    {"name": "Ombra",    "color": "9866ff", "icon": "s_moon",  "desc": "Genera un'onda d'ombra ritardata e aumenta il danno critico (+20%)."},
+    "filo": {"name": "Filo teso", "color": "6ce4d8", "icon": "s_star", "desc": "Rallenta il bersaglio del 35% per 2 secondi."},
+    "spine": {"name": "Spine", "color": "fe9276", "icon": "s_star", "desc": "Ferisce il bersaglio per 3 secondi."},
+    "tempesta": {"name": "Tempesta", "color": "c897ff", "icon": "s_star", "desc": "Scarica elettrica su altri due nemici vicini."},
+    "vento": {"name": "Vento", "color": "a7ebff", "icon": "s_star", "desc": "−10% alla ricarica della tecnica."},
+    "acciaio": {"name": "Acciaio", "color": "cbcaff", "icon": "s_star", "desc": "+12% ai danni della tecnica."},
+    "ombra":    {"name": "Ombra",    "color": "9866ff", "icon": "s_moon",  "desc": "Aumenta del 12% i danni della tecnica."},
     "veleno":   {"name": "Veleno",   "color": "74ff48", "icon": "s_skull", "desc": "Contamina i bersagli con tossina corrosiva che scoppia alla morte."},
     "sangue":   {"name": "Sangue",   "color": "ff4664", "icon": "s_dot",   "desc": "Infligge emorragia profonda e rigenera il 3% della salute ai colpi chiave."},
-    "fuoco":    {"name": "Fuoco",    "color": "ff6218", "icon": "s_star",  "desc": "Incendia l'area d'impatto con fiamme Hades e applica marchio Fuoco."},
+    "fuoco":    {"name": "Fuoco",    "color": "ff6218", "icon": "s_star",  "desc": "Incendia l'area d'impatto con fiamme e applica marchio Fuoco."},
     "ghiaccio": {"name": "Ghiaccio", "color": "48d8ff", "icon": "s_ring",  "desc": "Cristallizza i nemici rallentandoli (-45%) e applica marchio Ghiaccio."},
-    "fulmine":  {"name": "Fulmine",  "color": "b848ff", "icon": "s_excl",  "desc": "Scatena scariche elettriche verso 3 nemici vicini e applica marchio Fulmine."},
+    "fulmine":  {"name": "Fulmine",  "color": "b848ff", "icon": "s_excl",  "desc": "Scatena scariche elettriche verso 2 nemici vicini e applica marchio Fulmine."},
     "vuoto":    {"name": "Vuoto",    "color": "d48aff", "icon": "s_eye",   "desc": "Piega lo spazio attirando i nemici verso il punto d'impatto."}
   },
   "behaviors": {
@@ -113,30 +118,30 @@
       "desc": "Al termine di Eclissi un'ombra ripete la detonazione finale in una seconda onda d'urto."
     },
     "mut_iaido_x": {
-      "name": "Fendente a X d'Ombra",
+      "name": "Croce di Acciaio",
       "skill": "kat0",
       "discipline": "katana",
-      "essence": "ombra",
-      "behavior": "duplicazione",
+      "essence": "acciaio",
+      "behavior": "ritorno",
       "color": "e6a8ff",
       "icon": "skills/kat0",
-      "desc": "Dopo il Taglio Iaido, un'ombra ripete lo scatto in senso opposto formando una X luminosa."
+      "desc": "Dopo il Taglio Iaido, una seconda lama incrocia lo scatto in senso opposto formando una X luminosa."
     },
     "mut_spade_ghiaccio": {
       "name": "Mille Lame Glaciali",
       "skill": "kat10",
       "discipline": "katana",
-      "essence": "ghiaccio",
+      "essence": "acciaio",
       "behavior": "detonazione",
       "color": "48d8ff",
       "icon": "skills/kat10",
-      "desc": "Le katane spettrali trafiggono generando cristalli di ghiaccio Hades che si frantumano."
+      "desc": "Le katane spettrali trafiggono generando cristalli di ghiaccio che si frantumano."
     },
     "mut_raffica_catena": {
       "name": "Raffica Folgorante",
       "skill": "kat1",
       "discipline": "katana",
-      "essence": "fulmine",
+      "essence": "vento",
       "behavior": "catena",
       "color": "c070ff",
       "icon": "skills/kat1",
@@ -146,7 +151,7 @@
       "name": "Falce della Tempesta",
       "skill": "fal8",
       "discipline": "falce",
-      "essence": "fulmine",
+      "essence": "tempesta",
       "behavior": "ritorno",
       "color": "c858ff",
       "icon": "skills/fal8",
@@ -166,17 +171,17 @@
       "name": "Cratere Solare",
       "skill": "fal2",
       "discipline": "falce",
-      "essence": "fuoco",
+      "essence": "tempesta",
       "behavior": "persistenza",
       "color": "ff7828",
       "icon": "skills/fal2",
-      "desc": "L'atterraggio apre un cratere di fuoco Hades che erutta 3 colonne infuocate."
+      "desc": "L'atterraggio apre un cratere di fuoco che erutta 3 colonne infuocate."
     },
     "mut_fuma_dividi": {
       "name": "Fuma Tripartito",
       "skill": "shu0",
       "discipline": "shuriken",
-      "essence": "ombra",
+      "essence": "spine",
       "behavior": "divisione",
       "color": "ff68e0",
       "icon": "skills/shu0",
@@ -186,7 +191,7 @@
       "name": "Rete Costrittrice",
       "skill": "shu8",
       "discipline": "shuriken",
-      "essence": "vuoto",
+      "essence": "filo",
       "behavior": "risucchio",
       "color": "d478ff",
       "icon": "skills/shu8",
@@ -217,7 +222,7 @@
       "skill": "mag7",
       "discipline": "mago",
       "essence": "fulmine",
-      "behavior": "duplicazione",
+      "behavior": "catena",
       "color": "c468ff",
       "icon": "skills/mag7",
       "desc": "Ogni bersaglio colpito dalla Tempesta a Catena richiama un pilastro di fulmini dal cielo."
@@ -366,7 +371,7 @@
   "blessings": {
     "vitalita":  {"name": "Sangue dell'Ordine", "max": 5, "cost": 35, "desc": "+8% salute massima per grado in ogni spedizione.", "icon": "s_dot", "color": "ff5878"},
     "maestria":  {"name": "Lama Affinata",      "max": 5, "cost": 40, "desc": "+6% danni abilità e combo per grado.", "icon": "s_sword", "color": "d484ff"},
-    "forgia":    {"name": "Incudine Antica",    "max": 3, "cost": 55, "desc": "Inizi ogni spedizione con +40 Frammenti extra per grado.", "icon": "s_hammer", "color": "ffb850"},
+    "forgia":    {"name": "Incudine Antica",    "max": 3, "cost": 55, "desc": "Inizi ogni spedizione con +12 Frammenti extra per grado.", "icon": "s_hammer", "color": "ffb850"},
     "eclissi":   {"name": "Eco dell'Eclissi",   "max": 3, "cost": 60, "desc": "+12% carica Ultimate ottenuta in combattimento per grado.", "icon": "s_moon", "color": "78d8ff"}
   },
   "lore_fragments": [

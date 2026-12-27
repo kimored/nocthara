@@ -67,7 +67,7 @@ func _handle_elemental_reaction(p: Player, e: Enemy, elem: String) -> void:
 		VFX.at(2, VFX.ring.bind(e.global_position, 5.2, Color("ff9a58"), 0.36))
 		VFX.at(2, VFX.burst.bind("fire", e.center(), Vector3.UP, Color("ffd8a8"), 1.6))
 		if pool:
-			pool.fiamma_hades(e.global_position, 1.4, 0.55)
+			pool.fiamma_astra(e.global_position, 1.4, 0.55)
 		Run.cur.popup(e.center() + Vector3(0, 1.4, 0), "SHOCK TERMICO", Color("ffb068"), 1.15)
 		Audio.play("blast", e.global_position, 1.1)
 		VFX.burst("smoke",e.center(),Vector3.UP,Color("d4ebff"),1.4)
@@ -85,7 +85,7 @@ func _handle_elemental_reaction(p: Player, e: Enemy, elem: String) -> void:
 		for other in p.area(e.global_position, 6.2):
 			if pool:
 				pool.scarica(last, other.center(), Color("98c8ff"), 1.05, 0.22)
-				pool.cristallo_hades(other.global_position, 0.9, 0.5)
+				pool.cristallo_astra(other.global_position, 0.9, 0.5)
 			p.deal(other, 1.25, {"src": "reaction", "type": "volt", "kb": 1.6})
 			last = other.center()
 			cnt += 1

@@ -47,7 +47,7 @@ const SIGILLI := {
 		"n": "Sigillo della Corruzione", "b": "Corruzione", "i": "s_eye",
 		"perde": "Vhorgast perde vortice, croce di lame e veleno a terra.",
 		"prezzo": "Fai il 6% di danni in meno.",
-		"tuo": "Ogni 4° attacco lancia un'onda d'ombra; apre la Camera Segreta.",
+		"tuo": "Ogni 4° attacco lancia un'onda del Sigillo; apre la Camera Segreta.",
 		"suo": "Vhorgast diventa CORROTTO: attacchi ad area velenosi fin dall'inizio.",
 	},
 	"ossa": {
@@ -171,7 +171,7 @@ func build() -> void:
 	layout.occupy(a.position, 0.85, 0.85, 3)
 
 	var bless_forgia := int(Profile.d.get("blessings", {}).get("forgia", 0))
-	shards = 35 + bless_forgia * 40
+	shards = 15 + bless_forgia * 12
 	Profile.d.pot.hp = 3
 	Profile.d.pot.en = 0
 	room = 0
@@ -365,6 +365,11 @@ func spawn(k: String, p: Vector3, el := "", summoned := false) -> Enemy:
 	for m in ["bar", "acc", "smoked", "back_at", "lontano", "priority", "altar_guard", "liv_elem", "liv_elem_t", "syn_kat_mark", "syn_fal_pull", "syn_shu_web", "syn_mag_ice", "syn_pug_ven"]:
 		if e.has_meta(m):
 			e.remove_meta(m)
+	e.rig._model.show()
+	e.rig.scale=Vector3.ONE*e.scale_k
+	for mesh in e.rig.meshes: mesh.show()
+	e.rig.param("aura",Color(e.aura_col,.9) if el!="" else Color(0,0,0,0))
+	e.rig.param("ghost",-.45 if e.D.get("ghost",false) else 0.0)
 	e.rig.param("dissolve", 0.0)
 	e.rig.param("flash", Color(1, 1, 1, 0))
 	e.rig.param("smear", Vector3.ZERO)
@@ -393,12 +398,12 @@ func spawn(k: String, p: Vector3, el := "", summoned := false) -> Enemy:
 func prepare_render_warmup() -> void:
 	_shadows()
 	Settings.v13_thermal()
-	_lod_v14()
+	# Conserva le mesh animate del GLB e i loro livelli di dettaglio nativi.
 	await VFX.preload_orda_effects(player.center())
 	# Warmup selettivo solo per la disciplina scelta (non riscaldiamo inutilmente tutte le 61 skill!)
 	if disciplina == "mago":
-		vfx_pool.fiamma_hades(player.global_position + Vector3(0, 0, -2), 0.5, 0.08)
-		vfx_pool.cristallo_hades(player.global_position + Vector3(1, 0, -2), 0.5, 0.08)
+		vfx_pool.fiamma_astra(player.global_position + Vector3(0, 0, -2), 0.5, 0.08)
+		vfx_pool.cristallo_astra(player.global_position + Vector3(1, 0, -2), 0.5, 0.08)
 		vfx_pool.scarica(player.center(), player.center() + Vector3(0, 0, -2), Color("b848ff"), 0.6, 0.08)
 	elif disciplina == "shuriken":
 		vfx_pool.lancia_shuriken(player.center(), Vector3.FORWARD, 4.0, 0.08, 0.8, 2.0)
@@ -417,25 +422,6 @@ func prepare_render_warmup() -> void:
 		t.set_physics_process(true)
 	VFX.clear()
 	vfx_pool.clear_all()
-
-func _lod_v14() -> void:
-	if Settings.web or not Settings.mobile or DisplayServer.get_name() == "headless":
-		return
-	for k in ["skeleton"] + _ospiti():
-		var fatte := {}
-		var scena := (load("res://assets/chars/%s.glb" % k) as PackedScene).instantiate()
-		for m in scena.find_children("*", "MeshInstance3D", true, false):
-			if m.mesh is ArrayMesh:
-				var c := _compatta(m.mesh, 3)
-				if c:
-					fatte[str(m.name)] = c
-		scena.free()
-		for rk in riserva:
-			if rk.begins_with(k + "|"):
-				for e in riserva[rk]:
-					for m in e.rig.meshes:
-						if fatte.has(str(m.name)):
-							m.mesh = fatte[str(m.name)]
 
 func _compatta(src: ArrayMesh, liv: int) -> ArrayMesh:
 	if src.get_blend_shape_count() != 0:
@@ -497,7 +483,9 @@ func begin_trial() -> void:
 	if storia.is_empty():
 		storia.append("Catacombe Dimenticate · %d stanze · %s" % [layout.rooms.size(), LivingDB.discipline(disciplina).name])
 	checkpoint()
-	avviso("Trova i 3 Sigilli, forgia la tua build e sfida Vhorgast")
+	avviso("Trova i 3 Sigilli e sfida Vhorgast")
+	if not Profile.d.get("guida_vael",false) and not "--test-suite" in OS.get_cmdline_user_args():
+		Game.open("pause",{"guida":true})
 
 func _restore_state(d: Dictionary) -> void:
 	player.mago_elem = int(d.get("mago_elem", 0)) % 3
@@ -537,6 +525,8 @@ func _restore_state(d: Dictionary) -> void:
 			state[r_id].segreta_aperta = bool(rd.get("segreta_aperta", false))
 			if rd.has("tipo"):
 				layout.rooms[r_id].tipo = str(rd.tipo)
+	# Vecchie discese potevano perdere il percorso per la Camera dopo un crollo.
+	_ripristina_accesso()
 	var saved_room := clampi(int(d.get("room", 0)), 0, layout.rooms.size() - 1)
 	if state[saved_room].crollata or tipo(saved_room) == "trono":
 		saved_room = 0
@@ -597,10 +587,31 @@ func _aggiorna_vene() -> void:
 		if is_instance_valid(q[0]):
 			q[0].set_shader_parameter(q[1], Color(q[2]).lerp(target, t))
 
+func _ripristina_accesso() -> void:
+	for r in layout.rooms:
+		if r.tipo!="segreta": continue
+		var idx:int=r.id
+		while idx>0:
+			var parent:=-1
+			for c in layout.rooms[idx].doors:
+				if c<layout.tronchi and layout.cors[c].b==idx:
+					parent=layout.cors[c].a
+					sbarrati.erase(c)
+					break
+			if parent<0 or parent>=idx: break
+			if state[parent].crollata:
+				state[parent].crollata=false
+				mutazioni.erase(parent)
+				for edge in layout.rooms[parent].doors:
+					if edge<layout.tronchi and not state[layout.altra(edge,parent)].crollata:
+						sbarrati.erase(edge)
+			idx=parent
+
 func rivelare_segreta() -> void:
 	if secret_unlocked:
 		return
 	secret_unlocked = true
+	_ripristina_accesso()
 	for r in layout.rooms:
 		if r.tipo == "segreta":
 			mutazioni[r.id] = "segreta"
@@ -711,6 +722,7 @@ func _spawn_now(q: Dictionary) -> void:
 		state[q.r].da.append({"k": q.k, "e": q.e, "priority": q.get("priority", false), "altar_guard": q.get("altar_guard", false)})
 		return
 	e.room = q.r
+	e.summoned=false # La comparsa animata non è un’evocazione.
 	e.assegna_affisso(absi(hash([int(cfg.seed),int(q.r),str(q.e),str(q.k)])))
 	if q.get("priority", false):
 		e.set_meta("priority", true)
@@ -807,9 +819,9 @@ func _libera(r: int) -> void:
 	Audio.play("clear", player.global_position)
 	stat["liberate"] = int(stat.get("liberate", 0)) + 1
 
-	var gain_shards := 24 if tipo(r) == "normale" else (48 if tipo(r) in ["elite", "miniboss"] else 32)
+	var gain_shards := 12 if tipo(r) == "normale" else (25 if tipo(r) in ["elite", "miniboss"] else 16)
 	if s.doppio:
-		gain_shards += 25
+		gain_shards += 12
 	shards += gain_shards
 
 	if tipo(r) == "sigillo":
@@ -910,7 +922,7 @@ func _genera_carte_ricompensa(tp: String, bonus := false) -> Array:
 			})
 
 	# 3. Reliquia (sempre presente in tesoro/miniboss/segreta o come 1 delle 3 scelte)
-	var rel_cands := LivingDB.relics().keys().filter(func(id): return not player.relics.has_relic(id))
+	var rel_cands := LivingDB.reliquie_per(disciplina).filter(func(id): return not player.relics.has_relic(id))
 	if rel_cands.size() > 0 and (tp in ["tesoro", "miniboss", "segreta"] or cards.size() < 2):
 		var rid: String = _mischia(rel_cands)[0]
 		var rd: Dictionary = LivingDB.relics()[rid]
@@ -931,7 +943,7 @@ func _genera_carte_ricompensa(tp: String, bonus := false) -> Array:
 		var sid: String = _mischia(eq)[0]
 		var m: Dictionary = (player as Duellante).modifiers.get_mod(sid)
 		if m.essence == "":
-			var eid: String = _mischia(LivingDB.essences().keys())[0]
+			var eid: String = _mischia(LivingDB.INFUSIONI[disciplina])[0]
 			var ed: Dictionary = LivingDB.essences()[eid]
 			cards.append({
 				"t": "%s · %s" % [Tecniche.skill_name(sid), ed.name],
@@ -997,13 +1009,13 @@ func _genera_carte_ricompensa(tp: String, bonus := false) -> Array:
 			var sid: String = eq[rng_v.randi() % eq.size()] if eq.size() > 0 else Profile.d.ult
 			cards.append({
 				"t": "Tempra: " + Tecniche.skill_name(sid),
-				"r": "+14% danni, -5% cooldown per %s e +30 Frammenti." % Tecniche.skill_name(sid),
+				"r": "+14% danni, -5% cooldown per %s e +10 Frammenti." % Tecniche.skill_name(sid),
 				"i": "skills/" + sid,
 				"c": "ffb850",
 				"b": "Potenzia",
 				"act": func():
 					player.modifiers.upgrade_level(sid)
-					shards += 30
+					shards += 10
 					avviso("%s potenziata!" % Tecniche.skill_name(sid)),
 			})
 	return cards.slice(0, 3)
@@ -1023,8 +1035,10 @@ func _apri_scelta_ricompensa(titolo: String, sotto: String, cards: Array, on_don
 	var ui_cards := []
 	for c in cards:
 		ui_cards.append({"t": c.t, "r": c.r, "i": c.i, "c": c.c, "b": c.get("b", "Prendi")})
+	if titolo.begins_with("Mercante") and ui_cards.size()<3:
+		ui_cards.append({"t":"Conserva i frammenti","r":"Torna quando vuoi durante questa spedizione.","i":"s_arrow","c":"decba3","b":"Esci"})
 	Game.open("scelta", {
-		"titolo": titolo, "sotto": sotto, "carte": ui_cards, "indietro": false,
+		"titolo": titolo, "sotto": sotto, "carte": ui_cards, "indietro": titolo.begins_with("Mercante"),
 		"cb": func(idx: int):
 			if idx >= 0 and idx < cards.size():
 				(cards[idx].act as Callable).call()
@@ -1035,8 +1049,17 @@ func _apri_scelta_ricompensa(titolo: String, sotto: String, cards: Array, on_don
 func apri_forgia() -> void:
 	Game.open("forgia_living", {"run": self})
 
+const COSTO_SILENZIO:=75
+func offri_silenzio() -> bool:
+	if shards<COSTO_SILENZIO or allerta<15 or "silenzio" in shop_bought: return false
+	shards-=COSTO_SILENZIO
+	shop_bought.append("silenzio")
+	allarma(-15.0)
+	checkpoint()
+	return true
+
 func apri_mercante() -> void:
-	var rel_cands := LivingDB.relics().keys().filter(func(id): return not player.relics.has_relic(id) and not id in shop_bought)
+	var rel_cands := LivingDB.reliquie_per(disciplina).filter(func(id): return not player.relics.has_relic(id) and not id in shop_bought)
 	var cards := []
 	if rel_cands.size() > 0:
 		var rid: String = rel_cands[0]
@@ -1075,43 +1098,38 @@ func apri_mercante() -> void:
 			avviso("+1 Pozione Salute!")
 			checkpoint(),
 	})
-	cards.append({
-		"t": "Offerta di Silenzio (45 Fr.)",
-		"r": "Placa il Custode riducendo l'Allerta di -25.",
-		"i": "s_moon",
-		"c": "62c8ff",
-		"b": "Offri" if shards >= 45 else "Servono 45",
-		"act": func():
-			if shards < 45:
-				avviso("Frammenti insufficienti")
-				return
-			shards -= 45
-			allarma(-25.0)
-			checkpoint(),
-	})
-	_apri_scelta_ricompensa("Mercante dell'Ombra · %d Frammenti" % shards, "Scambia i Frammenti raccolti durante la spedizione.", cards, Callable())
+	if "silenzio" not in shop_bought:
+		cards.append({
+			"t":"Offerta di Silenzio · %d Fr."%COSTO_SILENZIO,
+			"r":"Allerta −15. Una sola volta per spedizione. Richiede almeno 15 punti di Allerta.",
+			"i":"s_moon","c":"62c8ff",
+			"b":"Allerta bassa" if allerta<15 else ("Offri" if shards>=COSTO_SILENZIO else "Servono 75"),
+			"act":func():
+				if not offri_silenzio(): avviso("Servono 75 frammenti e almeno 15 di Allerta."),
+		})
+	_apri_scelta_ricompensa("Mercante di Vael · %d Frammenti" % shards, "Scambia i frammenti della discesa o torna indietro per conservarli.", cards, Callable())
 
 func apri_santuario(u: Usable) -> void:
 	if state[u.room].get("santuario_usato", false):
 		u.spegni()
 		return
-	var rel_cands := LivingDB.relics().keys().filter(func(id): return not player.relics.has_relic(id))
+	var rel_cands := LivingDB.reliquie_per(disciplina).filter(func(id): return not player.relics.has_relic(id))
 	var rid: String = _mischia(rel_cands)[0] if rel_cands.size() > 0 else ""
 	var cards := [
 		{
 			"t": "Preghiera del Silenzio",
-			"r": "Recuperi il 50% della salute massima e l'Allerta del Custode scende di -25.",
+			"r": "Recuperi il 50% della salute massima e l'Allerta scende di 10 punti.",
 			"i": "s_star", "c": "62c8ff", "b": "Riposa",
 			"act": func():
 				player.heal(player.max_hp * 0.50)
-				allarma(-25.0)
+				allarma(-10.0)
 				state[u.room].santuario_usato = true
 				u.spegni()
 				checkpoint(),
 		},
 		{
-			"t": "Patto dell'Eclissi",
-			"r": "Ottieni una Reliquia gratuita (%s), ma l'Allerta sale di +20." % (LivingDB.relics()[rid].name if rid != "" else "+65 Frammenti"),
+			"t": "Dono del Santuario",
+			"r": "Ottieni una Reliquia gratuita (%s), ma l'Allerta sale di +20." % (LivingDB.relics()[rid].name if rid != "" else "+28 Frammenti"),
 			"i": "s_eye", "c": "c868ff", "b": "Accetta",
 			"act": func():
 				if rid != "":
@@ -1119,7 +1137,7 @@ func apri_santuario(u: Usable) -> void:
 					_registra_grimorio("relics", rid)
 					avviso("Reliquia del Patto: %s" % LivingDB.relics()[rid].name)
 				else:
-					shards += 65
+					shards += 28
 				allarma(20.0)
 				state[u.room].santuario_usato = true
 				u.spegni()
@@ -1127,11 +1145,11 @@ func apri_santuario(u: Usable) -> void:
 		},
 		{
 			"t": "Tributo di Sangue",
-			"r": "Sacrifichi il 18% della salute attuale per +85 Frammenti e +45% carica Ultimate.",
+			"r": "Sacrifichi il 18% della salute attuale per +35 Frammenti e +45% carica Ultimate.",
 			"i": "s_skull", "c": "ff5566", "b": "Sacrifica",
 			"act": func():
 				player.hp = maxf(10.0, player.hp - player.max_hp * 0.18)
-				shards += 85
+				shards += 35
 				player.add_ult_charge(45.0)
 				state[u.room].santuario_usato = true
 				u.spegni()
@@ -1141,12 +1159,13 @@ func apri_santuario(u: Usable) -> void:
 	_apri_scelta_ricompensa("Santuario Muto", "Un'eco dell'Ordine ti offre una scelta.", cards, Callable())
 
 func apri_segreta(u: Usable) -> void:
+	if not secret_unlocked: return
 	if state[u.room].get("segreta_aperta", false):
 		u.spegni()
 		return
-	shards += 60
+	shards += 25
 	var cards := _genera_carte_ricompensa("segreta", true)
-	_apri_scelta_ricompensa("Reliquiario Segreto (+60 Frammenti)", "Hai scoperto una Camera Segreta dell'Ordine Muto!", cards, func():
+	_apri_scelta_ricompensa("Reliquiario Segreto (+25 Frammenti)", "Hai scoperto una Camera Segreta dell'Ordine Muto!", cards, func():
 		state[u.room].segreta_aperta = true
 		u.spegni()
 		checkpoint())
@@ -1160,13 +1179,13 @@ func decidi(r: int) -> void:
 	var ultimo: bool = sigilli.values().count("spezza") == 2
 	var a := {
 		"t": "SPEZZA",
-		"righe": [[S.perde, si], ["Vhorgast fa il 10% di danni in meno.", si], [S.prezzo, no], ["Una stanza non visitata crolla e le guardie passano a un altro sigillo.", no]],
+		"righe": [[S.perde, si], ["Vhorgast fa il 10% di danni in meno.", si], [S.prezzo, no], ["Allerta +20. Una stanza può crollare e le guardie passano a un altro sigillo.", no]],
 		"i": "s_x", "c": "62c8ff", "b": "Spezza",
 	}
 	if ultimo:
 		a = {
 			"t": "LASCIA",
-			"righe": [["Ha l'energia degli altri due: non si può spezzare.", UI.TXT], ["Nessuna penalità immediata.", si], ["Vhorgast mantiene questo potere: diventa %s." % Re.FORME[id].n, no]],
+			"righe": [["Ha l'energia degli altri due: non si può spezzare.", UI.TXT], ["Allerta +10.", no], ["Vhorgast mantiene questo potere: diventa %s." % Re.FORME[id].n, no]],
 			"i": "s_lock", "c": "d8d0e8", "b": "Lascia",
 		}
 	Game.open("scelta", {
@@ -1284,8 +1303,8 @@ func _porte() -> void:
 		var giu: bool = lotta == k.y or sbarrati.get(k.x, false) or state[k.y].crollata
 		if t == "trono":
 			giu = rotti() < 3 or seal == k.y
-		elif t == "segreta":
-			giu = not secret_unlocked
+		elif layout.cors[k.x].secret:
+			giu = not secret_unlocked or lotta==k.y
 		if porte[k].shut != giu:
 			porte[k].set_shut(giu)
 
@@ -1445,7 +1464,7 @@ func _on_kill(e: Enemy) -> void:
 	if over:
 		return
 	stat.kills += 1
-	var gain := 4 if e.elite == "" else int(12 * player.relics.elite_shard_mult())
+	var gain := 0 if e.summoned else (1 if e.elite == "" else int(5 * player.relics.elite_shard_mult()))
 	shards += gain
 	if e.elite != "":
 		stat.elites += 1
@@ -1471,11 +1490,11 @@ func _on_kill(e: Enemy) -> void:
 				_libera(e.room)
 
 func open_chest(u: Usable) -> void:
-	shards += 35
+	shards += 12
 	Drop.spawn({"pot": "hp"}, u.global_position + Vector3(0.5, 0, 0.5))
 	Drop.spawn({"orb": 1}, u.global_position + Vector3(-0.5, 0, 0.5))
 	u.set_meta("opened", true)
-	avviso("Forziere aperto: +35 Frammenti e Fiala!")
+	avviso("Forziere aperto: +12 Frammenti e Fiala!")
 
 func drop_gold(_p: Vector3, _k: int) -> void:
 	pass
@@ -1577,11 +1596,11 @@ func spada_spettrale(origin: Vector3, dir: Vector3, dist := 7.0, dur := 0.28, sc
 	vfx_pool.spada_spettrale(origin, dir, dist, dur, scale_v)
 func lancia_shuriken(origin: Vector3, dir: Vector3, dist := 10.0, dur := 0.45, scale_v := 1.0, spin_turns := 4.0) -> void:
 	vfx_pool.lancia_shuriken(origin, dir, dist, dur, scale_v, spin_turns)
-func fiamma_hades(pos: Vector3, scale_v := 1.0, dur := 0.55) -> void:
-	vfx_pool.fiamma_hades(pos, scale_v, dur)
-func onda_fuoco_hades(origin: Vector3, dir: Vector3, dist := 10.0, dur := 0.42, scale_v := 0.9) -> void:
-	vfx_pool.onda_fuoco_hades(origin, dir, dist, dur, scale_v)
-func cristallo_hades(pos: Vector3, scale_v := 1.0, dur := 0.85) -> void:
-	vfx_pool.cristallo_hades(pos, scale_v, dur)
-func lancia_ghiaccio_hades(origin: Vector3, dir: Vector3, dist := 11.0, dur := 0.36, scale_v := 0.85) -> void:
-	vfx_pool.lancia_ghiaccio_hades(origin, dir, dist, dur, scale_v)
+func fiamma_astra(pos: Vector3, scale_v := 1.0, dur := 0.55) -> void:
+	vfx_pool.fiamma_astra(pos, scale_v, dur)
+func onda_fuoco_astra(origin: Vector3, dir: Vector3, dist := 10.0, dur := 0.42, scale_v := 0.9) -> void:
+	vfx_pool.onda_fuoco_astra(origin, dir, dist, dur, scale_v)
+func cristallo_astra(pos: Vector3, scale_v := 1.0, dur := 0.85) -> void:
+	vfx_pool.cristallo_astra(pos, scale_v, dur)
+func lancia_ghiaccio_astra(origin: Vector3, dir: Vector3, dist := 11.0, dur := 0.36, scale_v := 0.85) -> void:
+	vfx_pool.lancia_ghiaccio_astra(origin, dir, dist, dur, scale_v)

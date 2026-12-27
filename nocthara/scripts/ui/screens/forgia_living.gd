@@ -34,6 +34,8 @@ func build() -> void:
 		lista.add_child(er)
 		lista.add_child(UI.label(Duellante.Vie.sintesi(Profile.d.load),21,UI.GOLD))
 
+	var infusioni:Array=LivingDB.INFUSIONI[run.disciplina].map(func(k): return LivingDB.essences()[k].name)
+	lista.add_child(UI.label("Essenze per "+LivingDB.discipline(run.disciplina).name+"   ·   "+", ".join(infusioni),21,UI.GOLD,false,true))
 	# Elenco dei 3 slot abilità + Ultimate
 	var slots: Array = (Profile.d.load as Array).duplicate()
 	slots.append(Profile.d.ult)
@@ -49,7 +51,7 @@ func build() -> void:
 		info.size_flags_horizontal = SIZE_EXPAND_FILL
 		var ttl := p.modifiers.display_title(sid, Tecniche.skill_name(sid))
 		info.add_child(UI.label(("[ULT] " if is_u else "") + ttl, 22, UI.GOLD if is_u or m.mutation != "" else UI.TXT, true))
-		var det := "Livello +%d  ·  Essenza: %s  ·  Comportamento: %s" % [int(m.level), m.essence if m.essence != "" else "nessuna", m.behavior if m.behavior != "" else "nessuno"]
+		var det := "Livello +%d  ·  Essenza: %s  ·  Comportamento: %s" % [int(m.level), LivingDB.essences()[m.essence].name if m.essence != "" else "nessuna", m.behavior if m.behavior != "" else "nessuno"]
 		info.add_child(UI.label(det, 17, UI.DIM))
 		row.add_child(info)
 
@@ -71,7 +73,7 @@ func build() -> void:
 					Game.note("Servono 55 Frammenti", UI.RED)
 					return
 				run.shards -= 55
-				var ek: String = LivingDB.essences().keys()[randi() % LivingDB.essences().size()]
+				var ek: String = LivingDB.INFUSIONI[run.disciplina].pick_random()
 				p.modifiers.set_essence(sid, ek)
 				run.avviso("%s infusa: %s" % [Tecniche.skill_name(sid), LivingDB.essences()[ek].name])
 				run.checkpoint()

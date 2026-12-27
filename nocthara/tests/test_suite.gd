@@ -87,6 +87,51 @@ func _run_all() -> void:
 	await run.prepare_render_warmup()
 	run.unwarm()
 	run.begin_trial()
+	_assert(not run.breaks.any(func(w): return w.secret),"Muro doppio nella segreta")
+	for c in run.layout.cors:
+		if c.secret:
+			_assert(run.porte[Vector2i(c.id,c.b)].shut and run.porte[Vector2i(c.id,c.a)].shut,"Grate segreta chiuse")
+	for id in LivingDB.disciplines():
+		for k in LivingDB.discipline_skills(id)+LivingDB.discipline_ults(id):
+			_assert(not LivingDB.compatible_behaviors(k).is_empty(),"Comportamenti "+k)
+			for mut in LivingDB.mutations_for_skill(k):
+				var md:Dictionary=LivingDB.mutations()[mut]
+				_assert(md.essence in LivingDB.INFUSIONI[id],"Essenza "+mut)
+		if id!="pugnali":
+			_assert("ombra" not in LivingDB.INFUSIONI[id] and "specchio_ordine" not in LivingDB.reliquie_per(id),"Ombra esclusiva")
+	var vecchio:=SkillModifierSystem.new()
+	vecchio.deserialize({"fal0":{"essence":"ombra","level":2,"mutation":"","behavior":"duplicazione"}})
+	_assert(vecchio.mods.fal0.essence=="sangue" and vecchio.mods.fal0.level==2,"Conversione vecchie infusioni")
+	var guida:=Game.open("pause",{"guida":true})
+	await get_tree().process_frame
+	_assert(get_tree().paused and guida.body.get_child_count()>=8,"Guida introduttiva")
+	Game.close_all()
+	var ardente:=run.spawn("knight",run.player.global_position,"blazing")
+	_assert(ardente!=null,"Cavaliere Ardente in riserva")
+	if ardente:
+		ardente.rig.param("dissolve",1.0)
+		ardente.rig._model.hide()
+		for mesh in ardente.rig.meshes: mesh.hide()
+		run.enemies.erase(ardente)
+		run.release_enemy(ardente,true)
+		var gruppo_ardente:Array=run.riserva["knight|blazing"]
+		gruppo_ardente.erase(ardente)
+		gruppo_ardente.push_front(ardente)
+		var vivo:=run.spawn("knight",run.player.global_position,"blazing")
+		_assert(vivo==ardente and vivo.rig.meshes.size()>0,"Riuso Cavaliere Ardente")
+		for mesh in vivo.rig.meshes:
+			_assert(mesh.is_visible_in_tree() and mesh.custom_aabb.has_volume() and mesh.mesh.get_surface_count()>0,"Corpo Cavaliere Ardente")
+		run.enemies.erase(vivo)
+		run.release_enemy(vivo,true)
+	var portafoglio:=run.shards
+	run.shards=150
+	run.allerta=56
+	_assert(run.offri_silenzio() and not run.offri_silenzio() and run.shards==75 and run.allerta==41,"Offerta singola")
+	_assert("silenzio" in RunState.pack(run).shop_bought,"Offerta serializzata")
+	run.shards=portafoglio
+	run.shop_bought.clear()
+	run.allerta=0
+	print("VAEL 9 OK · guida, infusioni, prezzi, offerta singola")
 	await get_tree().process_frame
 
 	var p: Duellante = run.player
@@ -238,6 +283,16 @@ func _run_all() -> void:
 		_assert(p.relics.add_relic(rid, run), "Impossibile aggiungere reliquia: " + rid)
 	_assert(p.relics.owned.size() == 12, "Attese 12 reliquie, trovate %d" % p.relics.owned.size())
 	_assert(run.secret_unlocked, "Reliquia Occhio dell'Eclissi non ha aperto la Camera Segreta")
+	for c in run.layout.cors:
+		if c.secret:
+			for id in [c.a,c.b]:
+				var gate:Gate=run.porte[Vector2i(c.id,id)]
+				_assert(not gate.shut and gate.body.collision_layer==0,"Grata segreta aperta")
+			var start:Vector3=run.layout.soglia(c.id,c.a,.5)
+			var end:Vector3=run.layout.soglia(c.id,c.b,.5)
+			for i in 12:
+				_assert(not run.layout.solid(start.lerp(end,i/11.0)),"Collisione nel passaggio segreto")
+			print("CAMERA OK · percorso attraversabile")
 	p.perfect_dodge()
 	p.relics.on_skill_cast(p, "kat0", Vector3.FORWARD)
 	p.relics.on_skill_cast(p, "kat0", Vector3.FORWARD)

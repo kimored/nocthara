@@ -121,6 +121,11 @@ func _abyss() -> void:
 	mi.cast_shadow = 0
 	root.add_child(mi)
 
+# La grata di LivingRun è l'unico ostacolo. Il muro distruttibile della
+# campagna avrebbe lasciato una seconda collisione anche a grata aperta.
+func _dress_cor(c: Dictionary) -> void:
+	if not c.secret: super(c)
+
 func _dress(rm: Dictionary) -> void:
 	var prima := th
 	messi = []
