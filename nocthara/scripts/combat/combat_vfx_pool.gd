@@ -14,7 +14,7 @@ var hades_fire: Array[MeshInstance3D] = []
 var hades_fire_i := 0
 var hades_ice: Array[MeshInstance3D] = []
 var hades_ice_i := 0
-var bolt_tick := 0.0
+var bolt_shapes: Array[ArrayMesh] = []
 var zones: Array[Dictionary] = []
 
 func _ready() -> void:
@@ -26,6 +26,7 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	zones.clear()
 	bolt.clear()
+	bolt_shapes.clear()
 	spettri.clear()
 	shurikens.clear()
 	hades_fire.clear()
@@ -39,19 +40,52 @@ func clear_all() -> void:
 				item.visible = false
 				item.set_meta("t", 0.0)
 
-func _crea_bolt() -> void:
+# Un nastro stretto con giunti comuni. In scarica() l'asse X è trasversale
+# alla vista, così il profilo resta leggibile anche nei fulmini verticali.
+static func _filamento(st: SurfaceTool, a: Vector3, b: Vector3, wa: float, wb: float) -> void:
+	for i in [0,1,2,0,2,3]:
+		var start: bool = i==0 or i==3
+		var point := a if start else b
+		var side := 1.0 if i>=2 else -1.0
+		st.set_uv(Vector2(point.z, .5+.5*side))
+		point.x += side*(wa if start else wb)
+		st.add_vertex(point)
+
+static func _profilo(id: int) -> ArrayMesh:
+	# La sagoma è precalcolata senza consumare casualità della partita.
 	var st := SurfaceTool.new()
 	st.begin(Mesh.PRIMITIVE_TRIANGLES)
-	for axis in [Vector3.RIGHT, Vector3.UP]:
-		for item in [[-axis, 0.0, 0.0], [axis, 0.0, 1.0], [axis + Vector3.BACK, 1.0, 1.0], [-axis, 0.0, 0.0], [axis + Vector3.BACK, 1.0, 1.0], [-axis + Vector3.BACK, 1.0, 0.0]]:
-			st.set_uv(Vector2(item[1], item[2]))
-			st.add_vertex(item[0])
-	var mesh := st.commit()
+	var points := PackedVector3Array()
+	var phase := id * 2.37
+	for j in 17:
+		var t := j/16.0
+		var x := .15*sin(j*1.14+phase) + .115*sin(j*2.83-phase) + .048*cos(j*2.3+phase)
+		var y := .09*cos(j*2.1+phase)
+		if j==0 or j==16:
+			x=0.0
+			y=0.0
+		points.append(Vector3(x,y,t))
+		if j>0: _filamento(st,points[j-1],points[j],.080,.080)
+	for j in [3,8,11]:
+		var pt := points[j]
+		var side := 1.0 if pt.x>0.0 else -1.0
+		var w := .053
+		for k in 4:
+			var dx := .14+.075*cos(phase+j+k) if k!=1 else -.046
+			var other := pt + Vector3(side*dx,.035*sin(k+phase),.041+.015*cos(j+k))
+			_filamento(st,pt,other,w,w*.69)
+			pt=other
+			w*=.69
+	return st.commit()
+
+func _crea_bolt() -> void:
+	for id in 8:
+		bolt_shapes.append(_profilo(id))
 	var mat := Mats.shader("lab_bolt")
 	var count := 20 if Settings.mobile else 28
 	for i in count:
 		var m := MeshInstance3D.new()
-		m.mesh = mesh
+		m.mesh = bolt_shapes[i % bolt_shapes.size()]
 		m.material_override = mat
 		m.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 		m.visible = false
@@ -228,12 +262,20 @@ func scarica(a: Vector3, b: Vector3, col := Color("c454ff"), width := 0.72, dur 
 		return
 	var m := bolt[bolt_i]
 	bolt_i = (bolt_i + 1) % bolt.size()
-	var up := Vector3.UP if absf(d.y / l) < 0.92 else Vector3.RIGHT
-	var x := up.cross(d / l).normalized() * width
-	var y := (d / l).cross(x).normalized() * width
-	m.global_transform = Transform3D(Basis(x, y, d), a)
+	var axis := d/l
+	var cam := get_viewport().get_camera_3d()
+	var view := cam.global_basis.z if cam else Vector3.BACK
+	var side := view.cross(axis)
+	if side.length_squared() < .001:
+		side = (Vector3.RIGHT if absf(axis.y)>.9 else Vector3.UP).cross(axis)
+	side = side.normalized()
+	var radius := width * clampf(l*.23,.26,1.0)
+	m.global_transform = Transform3D(Basis(side*radius, axis.cross(side)*radius, d), a)
+	m.reset_physics_interpolation()
+	var shape := int(randf()*bolt_shapes.size()) % bolt_shapes.size()
+	m.mesh = bolt_shapes[shape]
+	m.set_meta("profilo",shape)
 	m.set_instance_shader_parameter("col", col)
-	m.set_instance_shader_parameter("seed", randf() * 10.0)
 	m.set_instance_shader_parameter("prog", 0.0)
 	m.set_meta("t", dur)
 	m.set_meta("d", dur)
@@ -263,7 +305,12 @@ func _process(dt: float) -> void:
 		if t <= 0.0:
 			m.visible = false
 		else:
-			m.set_instance_shader_parameter("prog", 1.0 - t / float(m.get_meta("d", 0.16)))
+			var prog := 1.0 - t / float(m.get_meta("d", 0.16))
+			# Due riaccensioni a tempo, indipendenti dagli FPS.
+			var flash := 0 if prog < .27 else (1 if prog < .60 else 2)
+			var shape := (int(m.get_meta("profilo"))+flash) % bolt_shapes.size()
+			if m.mesh != bolt_shapes[shape]: m.mesh = bolt_shapes[shape]
+			m.set_instance_shader_parameter("prog", prog)
 	for m in spettri:
 		var t: float = m.get_meta("t", 0.0)
 		if t <= 0.0:

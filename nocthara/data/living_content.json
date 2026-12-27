@@ -19,7 +19,7 @@
       "icon": "skills/kat_attack",
       "mechanic": "Concentrazione",
       "mechanic_desc": "Sale con combo complete, parate e schivate perfette. A 100 potenzia la prossima abilità.",
-      "summary": "Impugnatura a due mani, fendenti Iaido, contrattacchi e tagli dimensionali.",
+      "summary": "Guardia bassa, fendenti Iaido, contrattacchi e tagli dimensionali.",
       "skills": ["kat0", "kat1", "kat2", "kat4", "kat5", "kat6", "kat7", "kat8", "kat9"],
       "ults": ["kat3", "kat10", "kat11"],
       "starters": ["kat0", "kat1", "kat8"]

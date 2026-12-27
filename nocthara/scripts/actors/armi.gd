@@ -1,5 +1,6 @@
 extends RefCounted
 ## Due modelli originali low-poly, asse Y lungo il manico. Nessun asset preso da altri giochi.
+const PUNTA := Vector3(.632, .508, 0)
 static var modelli := {}
 static func clear_cache() -> void:
 	modelli.clear()
@@ -42,27 +43,19 @@ static func mesh(stile: String) -> ArrayMesh:
 	var luce := mat(Color("b42cff"), 3.8)
 	if stile == "katana":
 		# Lama sottile, singolo filo curvo, tsuba compatta e impugnatura a due mani.
-		_pezzo(out,PackedVector2Array([Vector2(-.026,-.29),Vector2(.026,-.29),Vector2(.026,.075),Vector2(-.026,.075)]),.024,nero)
+		_pezzo(out,PackedVector2Array([Vector2(-.018,-.29),Vector2(.018,-.29),Vector2(.018,.075),Vector2(-.018,.075)]),.016,nero)
 		for j in 5:
 			var y := -.27+j*.063
-			_pezzo(out,PackedVector2Array([Vector2(-.027,y),Vector2(.027,y+.02),Vector2(.027,y+.037),Vector2(-.027,y+.016)]),.026,acciaio)
+			_pezzo(out,PackedVector2Array([Vector2(-.019,y),Vector2(.019,y+.02),Vector2(.019,y+.037),Vector2(-.019,y+.016)]),.018,acciaio)
 		_pezzo(out,PackedVector2Array([Vector2(-.070,.06),Vector2(.070,.06),Vector2(.078,.08),Vector2(.07,.10),Vector2(-.07,.10),Vector2(-.078,.08)]),.038,nero)
-		_pezzo(out,PackedVector2Array([Vector2(-.028,.10),Vector2(.027,.10),Vector2(.037,.38),Vector2(.058,.70),Vector2(.098,.98),Vector2(.039,.90),Vector2(.012,.65),Vector2(-.016,.38)]),.012,acciaio)
-		_pezzo(out,PackedVector2Array([Vector2(.020,.10),Vector2(.027,.10),Vector2(.037,.38),Vector2(.058,.70),Vector2(.098,.98),Vector2(.056,.71),Vector2(.030,.38)]),.014,luce)
-		_edge(out,[Vector2(.027,.10),Vector2(.037,.38),Vector2(.058,.70),Vector2(.098,.98)],.027)
+		_lama_katana(out)
 	elif stile == "mago_aura":
-		# Tre piani incrociati leggerissimi con shader radiale a dissolvenza morbida (aura sui palmi).
 		var st:=SurfaceTool.new()
 		st.begin(Mesh.PRIMITIVE_TRIANGLES)
 		st.set_material(Mats.shader("lab_hand_aura"))
-		var r:=.19
-		for axes in [[Vector3.RIGHT,Vector3.UP],[Vector3.BACK,Vector3.UP],[Vector3.RIGHT,Vector3.BACK]]:
-			var ax: Vector3=axes[0]*r
-			var ay: Vector3=axes[1]*r
-			var pts: Array=[[-ax-ay,Vector2(0,0)],[ax-ay,Vector2(1,0)],[ax+ay,Vector2(1,1)],[-ax-ay,Vector2(0,0)],[ax+ay,Vector2(1,1)],[-ax+ay,Vector2(0,1)]]
-			for item in pts:
-				st.set_uv(item[1])
-				st.add_vertex(item[0])
+		for uv in [Vector2.ZERO, Vector2.RIGHT, Vector2.ONE, Vector2.ZERO, Vector2.ONE, Vector2.DOWN]:
+			st.set_uv(uv)
+			st.add_vertex(Vector3(uv.x-.5,uv.y-.5,0)*.405)
 		st.commit(out)
 	elif stile == "shuriken_hand":
 		# Shuriken compatto e proporzionato al palmo (raggio 11 cm) per quando è impugnato in mano.
@@ -109,14 +102,87 @@ static func mesh(stile: String) -> ArrayMesh:
 		_pezzo(out,PackedVector2Array([Vector2(0,.56),Vector2(.24,.22),Vector2(.38,-.06),Vector2(.14,-.40),Vector2(-.18,-.36),Vector2(-.38,-.04),Vector2(-.22,.26)]),.36,lava)
 		_pezzo(out,PackedVector2Array([Vector2(0,.34),Vector2(.22,0),Vector2(0,-.34),Vector2(-.22,0)]),.39,gold)
 	else:
-		_pezzo(out,PackedVector2Array([Vector2(-.033,-.78),Vector2(.033,-.78),Vector2(.04,1.30),Vector2(-.04,1.30)]),.034,nero)
-		for y in [-.73,-.28,.25,1.15,1.25]:
-			_pezzo(out,PackedVector2Array([Vector2(-.046,y),Vector2(.046,y),Vector2(.046,y+.04),Vector2(-.046,y+.04)]),.039,acciaio)
-		_pezzo(out,PackedVector2Array([Vector2(-.07,1.22),Vector2(.30,1.43),Vector2(.69,1.39),Vector2(.99,1.14),Vector2(1.13,.66),Vector2(.86,.95),Vector2(.61,1.07),Vector2(.25,1.11),Vector2(.03,1.02)]),.025,nero)
-		_pezzo(out,PackedVector2Array([Vector2(.03,1.02),Vector2(.25,1.11),Vector2(.61,1.07),Vector2(.86,.95),Vector2(1.13,.66),Vector2(.89,1.00),Vector2(.61,1.12),Vector2(.25,1.16)]),.028,luce)
-		_edge(out,[Vector2(.03,1.02),Vector2(.25,1.11),Vector2(.61,1.07),Vector2(.86,.95),Vector2(1.13,.66)],.044)
+		# Falce da guerra. Il pomolo a -55 cm è il punto di appoggio.
+		_pezzo(out, PackedVector2Array([Vector2(-.014,-.55), Vector2(.014,-.55), Vector2(.022,.90), Vector2(-.022,.90)]), .018, nero)
+		for y in [-.53, -.37, -.27, .07, .16, .69, .77, .87]:
+			_pezzo(out, PackedVector2Array([Vector2(-.026,y),Vector2(.026,y),Vector2(.026,y+.021),Vector2(-.026,y+.021)]), .023, acciaio)
+		# Due profili curvi convergono nella stessa punta. Bisello e filo
+		# luminoso seguono la curva interna anziché gonfiare la sagoma.
+		var esterno := PackedVector2Array()
+		var interno := PackedVector2Array()
+		var filo := PackedVector2Array()
+		for i in 17:
+			var t := float(i) / 16.0
+			var a := Vector2(-.032,.945).bezier_interpolate(Vector2(.24,1.055),Vector2(.56,.94),Vector2(PUNTA.x,PUNTA.y),t)
+			var b := Vector2(-.032,.786).bezier_interpolate(Vector2(.25,.852),Vector2(.462,.823),Vector2(PUNTA.x,PUNTA.y),t)
+			esterno.append(a)
+			interno.append(b)
+			filo.append(b.lerp(a, .19))
+		var lama := esterno.duplicate()
+		var bordo := filo.duplicate()
+		for i in range(15,-1,-1):
+			lama.append(interno[i])
+			bordo.append(interno[i])
+		_pezzo(out,lama,.014,nero)
+		_pezzo(out,bordo,.016,luce)
+		_pezzo(out,PackedVector2Array([Vector2(-.067,.87),Vector2(0,1.015),Vector2(.086,.89),Vector2(0,.728)]),.031,acciaio)
+		_pezzo(out,PackedVector2Array([Vector2(-.024,.87),Vector2(0,.936),Vector2(.026,.87),Vector2(0,.812)]),.033,luce)
+		_edge(out,interno,.022)
 	modelli[stile] = out
 	return out
+
+# La costa, il piatto e il bisello condividono una superficie opaca.
+# Il filo è una striscia di metallo separata, affilata fino al kissaki.
+static func _lama_katana(out: ArrayMesh) -> void:
+	var steel := mat(Color.WHITE)
+	steel.vertex_color_use_as_albedo = true
+	steel.vertex_color_is_srgb = true
+	steel.metallic = .23
+	steel.roughness = .38
+	var edge := mat(Color("b04bff"), .72)
+	var body := SurfaceTool.new()
+	var line := SurfaceTool.new()
+	body.begin(Mesh.PRIMITIVE_TRIANGLES)
+	line.begin(Mesh.PRIMITIVE_TRIANGLES)
+	body.set_material(steel)
+	line.set_material(edge)
+	var prev := PackedVector2Array()
+	var colors := [Color("34344a"), Color("787e97"), Color("d4deed")]
+	for i in 25:
+		var t := i / 24.0
+		var y := .10 + .88*t
+		# La punta converge negli ultimi 11 cm. Il filo non oltrepassa la sagoma.
+		var taper := 1.0 - pow(maxf(0.0, (t-.875)*8.0), 1.65)
+		var x := -.027 + .015*t + .080*t*t + .030*(1.0-taper)
+		var width := lerpf(.054,.041,t)*taper
+		var row := PackedVector2Array()
+		for f in [1.0,.84,.42,.125,0.0]:
+			row.append(Vector2(x+width*f,y))
+		if i>0:
+			for band in 4:
+				var target := line if band==3 else body
+				var verts := [prev[band],row[band],row[band+1],prev[band+1]]
+				for side in [-1.0,1.0]:
+					# Alla punta resta un solo triangolo per faccia.
+					var order := [0,1,2,0,2,3] if side<0.0 else [0,2,1,0,3,2]
+					for n in range(3 if i==24 else 0,6):
+						var idx:int=order[n]
+						var pt: Vector2 = verts[idx]
+						var j := band + (1 if idx>=2 else 0)
+						var z: float = [.006,.009,.009,.0025,0.0][j]
+						if pt.y > .979: z=0.0
+						if band != 3: target.set_color(colors[band])
+						target.add_vertex(Vector3(pt.x,pt.y,z*side))
+			# Dorso chiuso anche quando l'arma è vista di taglio.
+			for k in ([0,2,3] if i==24 else [0,1,2,0,2,3]):
+				var v := prev[0] if k==0 or k==3 else row[0]
+				body.set_color(colors[0])
+				body.add_vertex(Vector3(v.x,v.y,0.0 if v.y>.979 else (-.006 if k<2 else .006)))
+		prev = row
+	for st in [body,line]:
+		st.generate_normals()
+		st.commit(out)
+	_pezzo(out,PackedVector2Array([Vector2(-.031,.1),Vector2(.031,.1),Vector2(.029,.133),Vector2(-.028,.133)]),.013,mat(Color("bca079")))
 
 # Due nastri incrociati per avere un alone sottile da ogni angolo, senza luci dinamiche.
 static func _edge(out: ArrayMesh, points: Array, w: float) -> void:

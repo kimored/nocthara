@@ -1,5 +1,6 @@
 class_name FloatText extends CanvasLayer
 
+const Stati = preload("res://scripts/combat/stati.gd")
 var L:= []
 var c: Control
 var font: Font
@@ -68,11 +69,6 @@ func _draw() -> void:
 			c.draw_rect(Rect2(r.position, Vector2(w * clampf(e.shield / (e.max_hp * 0.3), 0, 1), 2)), Color(0.5, 0.75, 1))
 		if e.elite:
 			_t(p - Vector2(0, 10), DB.tx(DB.bal.elite[e.elite].n) + " · " + DB.tx(e.D.n), int(17 * tx), e.aura_col.lerp(Color.WHITE, 0.35), 1)
-		var x:= r.position.x
-		for s in [["poison", Color(0.45, 1, 0.25)], ["bleed", Color(1, 0.15, 0.15)], ["mark", Color(0.75, 0.4, 1)], ["slow", Color(0.5, 0.8, 1)]]:
-			if e.st.has(s[0]):
-				c.draw_circle(Vector2(x + 4, r.end.y + 7), 4, s[1])
-				x += 11
 	for d in Drop.live:
 		if not d.d.has("item") or d.t < 0.5 or cam.is_position_behind(d.global_position):
 			continue
@@ -98,6 +94,30 @@ func _draw() -> void:
 			_star(p + Vector2(- w * 0.5 - z * 0.3, - z * 0.34), z * 0.42, al, k)
 		c.draw_string_outline(nums, q, e.s, 0, -1, z, int(z * 0.3), Color(0.05, 0.02, 0.08, 0.92 * al))
 		c.draw_string(nums, q, e.s, 0, -1, z, Color((e.c as Color).lerp(Color.WHITE, (1 - pop) * 0.8), al))
+	# Ultimo strato, anche per gli scheletri con barra nascosta e il Custode.
+	var area := Rect2(Vector2.ZERO,c.size).grow(32)
+	for e in run.enemies:
+		if e.dead or not e.rig.visible or not e.visible or e.state == Enemy.S.SPAWN:
+			continue
+		if e.st.is_empty() and e.shield <= 0 and not e.is_boss and e.state != Enemy.S.STUN:
+			continue
+		if cam.is_position_behind(e.global_position):
+			continue
+		var pos := cam.unproject_position(e.global_position + Vector3.UP*(e.height+0.35))
+		if not area.has_point(pos):
+			continue
+		var stati := Stati.elenco(e)
+		var n := mini(3,stati.size())
+		if n == 0:
+			continue
+		var lato := 34.0 if e.is_boss or e == run.player.target else 29.0
+		pos -= Vector2((lato+2)*n*0.5,lato+(38 if e.elite else 12))
+		for i in n:
+			Stati.disegna(c,stati[i],pos,lato)
+			pos.x += lato+2
+		if stati.size() > n:
+			_t(pos+Vector2(10,21),"+%d" % (stati.size()-n),16,Color.WHITE,1.0)
+
 func _star(p: Vector2, r: float, a: float, k: float) -> void:
 	for o in [[1.35, Color(0.05, 0.02, 0.08, 0.9 * a)], [1.0, Color(1, 0.8, 0.25, a)], [0.5, Color(1, 1, 0.9, a)]]:
 		var P:= PackedVector2Array()

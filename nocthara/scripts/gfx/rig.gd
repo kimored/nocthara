@@ -43,15 +43,15 @@ var _acc:= 0.0
 var v5_pose_clock := 0.0
 var _n:= randi() % 8
 
-static func make(n: String, layered_:= false, lite_:= false) -> Rig:
+static func make(n: String, layered_:= false, lite_:= false, ritratto:= false) -> Rig:
 	var r:= Rig.new()
 	r.lite = lite_
 	r.char_name = n
 	r.layered = layered_
-	r._build()
+	r._build(ritratto)
 	return r
 
-func _build() -> void:
+func _build(ritratto:= false) -> void:
 	var s: Node3D = (load("res://assets/chars/%s%s.glb" % [char_name, "_lite" if lite else ""]) as PackedScene).instantiate()
 	add_child(s)
 	_model = s
@@ -64,12 +64,25 @@ func _build() -> void:
 	for c in sk.find_children("*", "MeshInstance3D", true, false):
 		if web_body:
 			c.custom_aabb = c.mesh.get_aabb().grow(1.0)
-		elif Settings.mobile and not lite:
+		elif Settings.mobile and not lite and not ritratto:
+			# Dettaglio del volto e delle mani anche in gioco sui profili alti.
+			var primo_piano := char_name == "assassin" and int(Settings.v.quality) >= 2 and c.name in ["m_head","m_gloves"]
 			var reduced:= "res://orda_meshes/%s_%s.res" % [char_name, c.name]
-			if ResourceLoader.exists(reduced):
+			if not primo_piano and ResourceLoader.exists(reduced):
 				c.mesh = load(reduced)
 		c.material_override = m
 		c.lod_bias = (1.4 if Settings.mobile else 2.0) if char_name.begins_with("boss_") else (1.5 if char_name == "assassin" else [0.5, 0.7, 1.0][int(Settings.v.outline)]) * (0.45 if Settings.mobile else 1.0)
+		if char_name == "assassin" and not lite:
+			# Il materiale del protagonista è separato dagli altri utilizzatori di hero.
+			var stoffa := c.name in ["m_hood","m_cape","m_pants"]
+			var metallo := c.name in ["m_pauldron","m_gloves","m_boots","m_armor"]
+			var volto := c.name in ["m_head","m_body"]
+			var finitura := Vector3(float(stoffa),float(metallo),float(volto))
+			c.material_override = Mats.pbr("chars","assassin","hero",{
+				"emi_mul":2.15, "moon_str":.54, "cap":1.12 if ritratto else 1.65,
+				"finitura":finitura, "ritratto":ritratto, "fill":.49 if ritratto else .55})
+			if ritratto: c.lod_bias = 12.0
+			elif int(Settings.v.quality) >= 2 and c.name in ["m_head","m_gloves"]: c.lod_bias = 1.65
 		meshes.append(c)
 	ap = AnimationPlayer.new()
 	sk.get_parent().add_child(ap)

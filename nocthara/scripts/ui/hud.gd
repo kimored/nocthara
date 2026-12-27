@@ -26,7 +26,9 @@ var v5_hud_clock := 0.0
 
 func _init(r: Run) -> void:
 	run = r
+const Stati = preload("res://scripts/combat/stati.gd")
 func _ready() -> void:
+	Stati.ICONE.prepara()
 	layer = 3
 	process_mode = PROCESS_MODE_ALWAYS
 	var pl:= CanvasLayer.new()
@@ -235,14 +237,18 @@ func _draw() -> void:
 	for i in p.dodge_n:
 		top.draw_texture_rect(UI.tex("s_moon"), Rect2(x + i * 20, o.y + 94, 16, 16), false, Color(0.7, 0.8, 1))
 	x += 20 * p.max_dash() + 8
-	for k in p.buffs:
-		var b: Dictionary = p.buffs[k]
-		var c: Color = {"fury": UI.RED, "haste": Color(0.4, 0.9, 1), "ward": Color(0.95, 0.8, 0.4), "luck": UI.GRN, "vigor": UI.VIO}.get(k, UI.VIO)
-		top.draw_rect(Rect2(x, o.y + 94, 6, 18), Color(c, 0.3))
-		top.draw_rect(Rect2(x, o.y + 112 - 18 * b.t / b.max, 6, 18 * b.t / b.max), c)
-		x += 14 + tx(Vector2(x + 10, o.y + 109), DB.u("buff_" + k), 15, c, 0, null, 3)
-	for k in p.st:
-		x += 14 + tx(Vector2(x, o.y + 109), DB.u("st_" + k), 15, Color(1, 0.5, 0.4), 0, null, 3)
+	var stati := Stati.elenco(p)
+	for i in mini(5,stati.size()):
+		var pos := Vector2(x, o.y + 87)
+		Stati.disegna(top,stati[i],pos,40.0)
+		var cariche := int(stati[i].dati.get("stacks",1))
+		if cariche > 1:
+			tx(pos+Vector2(4,17),str(cariche),17,Color.WHITE,1)
+		x += 45
+	if stati.size() > 5:
+		x += tx(Vector2(x,o.y+114),"+%d" % (stati.size()-5),18,Color.WHITE) + 10
+	if p is Duellante and p.cd_arma > 0.0:
+		tx(Vector2(x,o.y+114),"CD %ds" % ceili(p.cd_arma),17,UI.GOLD)
 	if cine > 0.02:
 		_cine(S, cine)
 		return

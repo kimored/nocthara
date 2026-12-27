@@ -154,6 +154,9 @@ func cambia_mob() -> void:
 	_popola()
 
 func azzera() -> void:
+	player.cd_arma = 0.0
+	player.cd_malus = 0.0
+	player.finestra_arma = 0.0
 	player.cds.clear()
 	player.hp = player.max_hp
 	player.ult_charge = 100.0

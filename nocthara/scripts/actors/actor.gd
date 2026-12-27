@@ -9,6 +9,7 @@ var lv:= 1
 var radius:= 0.45
 var height:= 1.8
 var rig: Rig
+const Stati = preload("res://scripts/combat/stati.gd")
 var st:= {}
 var dead:= false
 var yaw:= 0.0
@@ -43,7 +44,10 @@ func add_status(k: String, t: float, o:= {}) -> void:
 	var s: Dictionary = st.get(k, {})
 	s.t = maxf(s.get("t", 0.0), t)
 	s.merge(o, true)
-	if k in ["poison", "bleed"] and not s.has("tick"):
+	s.max = maxf(s.t,t)
+	if k == "poison" and not s.has("stacks"):
+		s.stacks = 1
+	if k in ["poison", "bleed", "burn", "ferita", "braci"] and not s.has("tick"):
 		s.tick = 0.5
 	st[k] = s
 
@@ -53,13 +57,14 @@ func has_status(k: String) -> bool:
 func _tick_status(dt: float) -> void:
 	for k in st.keys():
 		var s: Dictionary = st[k]
+		var tempo := minf(dt, float(s.t))
 		s.t -= dt
 		if s.has("tick"):
-			s.tick -= dt
-			if s.tick <= 0:
+			s.tick -= tempo
+			while s.tick <= 0.00001 and not dead and st.has(k):
 				s.tick += 0.5
 				_dot(k, s)
-		if s.t <= 0 and st.has(k):
+		if s.t <= 0.00001 and st.has(k):
 			st.erase(k)
 			_status_end(k)
 	var was_flashing:= _flash > 0
@@ -85,8 +90,13 @@ func _status_end(_k: String) -> void:
 	pass
 func speed_mult() -> float:
 	var m:= 1.0
-	if st.has("slow"):
-		m *= 1.0 - st.slow.v
+	# I rallentamenti non si sommano. Alla scadenza torna il più forte rimasto.
+	var slow := float(st.slow.v) if st.has("slow") else 0.0
+	if st.has("rete"):
+		slow = maxf(slow,st.rete.v)
+	if st.has("gelo"):
+		slow = maxf(slow,st.gelo.v)
+	m *= 1.0 - clampf(slow,0.0,1.0)
 	if self is Player and (self as Player).buffs.has("haste"):
 		m *= 1.18
 	return m

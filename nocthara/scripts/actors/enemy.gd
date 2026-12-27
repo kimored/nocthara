@@ -373,12 +373,16 @@ func _attack_tick(dt: float, p: Player, d: Vector3, L: float) -> void:
 		set_state(S.CHASE)
 
 func out_dmg(m: float) -> float:
+	if st.has("ira"):
+		m *= 1.0 + st.ira.v
+	if st.has("fiacco"):
+		m *= 1.0 - st.fiacco.v
 	return dmg * m * randf_range(0.9, 1.1) * (1.0 - (player().s.get("poison_weak", 0.0) if st.has("poison") else 0.0))
 func fx_of(a: Dictionary) -> Dictionary:
 	var f: Dictionary = a.get("fx", {}).duplicate()
 	if elite == "blazing":
 		f.burn = 1
-	return {"fx": f, "lv": lv}
+	return {"fx": f, "lv": lv, "ostile":true}
 
 func _strike(a: Dictionary) -> void:
 	Run.cur.call("strike", self, a, player().hp)
@@ -389,7 +393,7 @@ func _strike(a: Dictionary) -> void:
 		var n:= int(a.get("count", 1))
 		var dr:= d.normalized() if not p.hidden() else fwd()
 		for i in n:
-			Projectile.fire(self, center() + dr * (radius + 0.3), dr.rotated(Vector3.UP, (i - (n - 1) * 0.5) * 0.26), {"kind": a.proj, "spd": a.spd, "life": 1.6, "dmg": out_dmg(a.m), "r": 0.28 if a.proj == "arrow" else 0.4, "col": {"void": Color(0.6, 0.2, 1), "fire": Color(1, 0.4, 0.1), "web": Color(0.7, 0.9, 0.7)}.get(a.proj, Color.WHITE), "fx": o.fx, "type": "phys" if a.proj == "arrow" else "magic", "lv": lv, "home": a.get("home", 0.0)})
+			Projectile.fire(self, center() + dr * (radius + 0.3), dr.rotated(Vector3.UP, (i - (n - 1) * 0.5) * 0.26), {"kind": a.proj, "spd": a.spd, "life": 1.6, "dmg": out_dmg(a.m), "r": 0.28 if a.proj == "arrow" else 0.4, "col": {"void": Color(0.6, 0.2, 1), "fire": Color(1, 0.4, 0.1), "web": Color(0.7, 0.9, 0.7)}.get(a.proj, Color.WHITE), "fx": o.fx, "ostile":true, "type": "phys" if a.proj == "arrow" else "magic", "lv": lv, "home": a.get("home", 0.0)})
 		Audio.play("bow" if a.proj == "arrow" else "cast", global_position)
 	elif a.has("aoe"):
 		Run.cur.hazard_blast(atk.aim, a.aoe, out_dmg(a.m), o)
@@ -433,6 +437,11 @@ func hurt(n: float, o: Dictionary) -> float:
 		n *= 0.65
 	if untargetable:
 		return 0
+	if o.src != "dot":
+		if st.has("breccia"):
+			n *= 1.0 + st.breccia.v
+		if st.has("scossa"):
+			n *= 1.0 + st.scossa.v
 	if shield > 0:
 		var a:= minf(shield, n * 0.8)
 		shield -= a
@@ -441,7 +450,11 @@ func hurt(n: float, o: Dictionary) -> float:
 			VFX.ring(global_position, 2, Color(0.4, 0.6, 1))
 			VFX.burst("magic", center(), Vector3.UP, Color(0.4, 0.6, 1))
 	n = maxf(n, 1)
+	var prima := hp
 	hp -= n
+	var ira := Stati.IRA
+	if not is_boss and hp > 0 and prima > max_hp * ira.soglia and hp <= max_hp * ira.soglia and player() is Duellante:
+		add_status("ira",ira.dur,{"v":ira.v,"fonte":"Sotto metà vita"})
 	Run.cur.dmg_number(self, n, o)
 	var dot: bool = o.src in ["dot"]
 	if not dot:

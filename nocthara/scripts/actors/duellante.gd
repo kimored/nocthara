@@ -7,6 +7,9 @@ const Armi := preload("res://scripts/actors/armi.gd")
 const Pose := preload("res://scripts/actors/pose.gd")
 const Tecniche := preload("res://scripts/actors/living_skills.gd")
 
+var cd_arma := 0.0
+var cd_malus := 0.0
+var finestra_arma := 0.0
 var stile := "pugnali"
 var mago_elem := 0  ## 0 = Fuoco, 1 = Ghiaccio, 2 = Fulmine (scelto a inizio spedizione o in Forgia)
 var focus := 0.0    ## Katana: Concentrazione (0..100)
@@ -42,6 +45,11 @@ func scegli(id: String, force := false) -> void:
 	parry = 0.0
 	cds.clear()
 	buffs.clear()
+	cd_arma = 0.0
+	finestra_arma = 0.0
+	if armory_mode:
+		st.clear()
+		cd_malus = 0.0
 	if skills:
 		skills.fields.clear()
 		skills.whirls.clear()
@@ -90,9 +98,14 @@ func scegli(id: String, force := false) -> void:
 	var w: MeshInstance3D = rig.weapons.r
 	w.mesh = Armi.mesh(stile)
 	w.material_override = null
-	w.set_meta("lab_base", Vector3(0, 0.12, 0) if stile == "katana" else Vector3(0.06, 1.04, 0))
-	w.set_meta("lab_tip", Vector3(0.098, 0.98, 0) if stile == "katana" else Vector3(1.13, 0.66, 0))
+	w.set_meta("lab_base", Vector3(0, 0.12, 0) if stile == "katana" else Vector3(.048, .80, 0))
+	w.set_meta("lab_tip", Vector3(0.098, 0.98, 0) if stile == "katana" else Armi.PUNTA)
 	rig.set_meta("lab_pose", Pose.new(rig, self, stile))
+
+func _steps(dt: float) -> void:
+	# Gli altri quattro stili sincronizzano suono e polvere con il tallone in Pose.
+	if stile == "pugnali" or not rig.has_meta("lab_pose"):
+		super(dt)
 
 func refresh(heal_full := false) -> void:
 	super(heal_full)
@@ -119,8 +132,42 @@ func trail_col() -> Color:
 		return Color("e058ff")
 	return Color("bc30ff") if stile == "falce" else (Color("c86eff") if stile == "katana" else super())
 
+func profilo_arma() -> Dictionary:
+	return Stati.ARMI[mago_element_name() if stile == "mago" else stile]
+
+func speed_mult() -> float:
+	return super() * (1.0 + float(buffs.passo.v) if buffs.has("passo") else 1.0)
+
+func prova_arma(e: Enemy, tiro := -1.0) -> void:
+	if dead or cd_arma > 0.0 or finestra_arma > 0.0:
+		return
+	# Una raffica o un colpo ad area non lancia un dado per ogni nemico.
+	finestra_arma = 0.25
+	var r := profilo_arma()
+	if (randf() if tiro < 0 else tiro) >= r.prob * 0.01:
+		return
+	cd_arma = r.cd
+	buff(r.bonus, r.dur, {"v":r.b,"fonte":r.nome})
+	if not e.dead:
+		var info := {"v":r.m, "fonte":r.nome}
+		if r.malus in ["ferita","braci"]:
+			info.dps = s.atk * r.m
+		e.add_status(r.malus,r.dur,info)
+
+func prova_debolezza(tiro := -1.0) -> void:
+	if cd_malus > 0 or dead:
+		return
+	var r := Stati.MALEDIZIONE
+	if (randf() if tiro < 0 else tiro) < r.prob * 0.01:
+		cd_malus = r.cd
+		add_status("debilita",r.dur,{"v":r.v,"fonte":"Colpo nemico"})
+
 func dmg_mult() -> float:
 	var m: float = super()
+	if buffs.has("mietitore"):
+		m *= 1.0 + buffs.mietitore.v
+	if st.has("debilita"):
+		m *= 1.0 - st.debilita.v
 	if buffs.has("kat_spirit"):
 		m *= 1.25
 	if buffs.has("fal_rage"):
@@ -170,6 +217,11 @@ func _neon_pugnali() -> void:
 		Armi.pugnale(w)
 
 func _tick(dt: float) -> void:
+	cd_arma = maxf(0,cd_arma-dt)
+	cd_malus = maxf(0,cd_malus-dt)
+	finestra_arma = maxf(0,finestra_arma-dt)
+	if buffs.has("ritmo"):
+		reduce_cds(minf(dt,buffs.ritmo.t)*buffs.ritmo.v)
 	super(dt)
 	relics.tick(dt)
 	parry = maxf(0.0, parry - dt)
@@ -217,10 +269,13 @@ func deal(e: Enemy, mult: float, o: Dictionary = {}) -> float:
 		o = o.duplicate()
 		o["crit"] = true
 		mult *= 1.35
+	if buffs.has("taglio") and o.get("src","") in ["atk","dash_atk"]:
+		mult *= 1.0 + buffs.taglio.v
 	var n := super(e, mult, o)
 	if n > 0.0:
 		var src: String = str(o.get("src", ""))
 		if src in ["atk", "dash_atk"]:
+			prova_arma(e)
 			# Attacchi base accorciano il cooldown delle abilità e caricano l'Ultimate!
 			reduce_cds(0.22)
 			add_ult_charge(4.2)
@@ -291,12 +346,20 @@ func _attack(dir: Vector3) -> void:
 	var r: float = ([3.3, 3.1, 3.8, 4.0] if fal else [2.6, 2.6, 3.0, 3.3])[i]
 	var arc: float = ([150, 165, 260, 120] if fal else [115, 125, 155, 95])[i]
 	var danno: float = ([1.25, 1.35, 1.55, 2.35] if fal else [1.10, 1.20, 1.40, 2.10])[i]
-	var gap := clampf(flat_to(t.global_position).length() - t.radius - (1.9 if fal else 1.4), 0.0, 0.78 if fal else 1.45) if t else (0.22 if fal else 0.45)
-	if gap > 0.95 or i == 3:
+	# Niente scorrimento automatico se il fendente arriva già al bersaglio
+	# o si prova la combo a vuoto. Un passo breve solo sul margine di portata.
+	var gap := 0.0
+	if t:
+		var margine := flat_to(t.global_position).length() - t.radius - r - .30
+		if margine > 0.0 and margine <= (.46 if fal else .57):
+			gap = margine + .035
+	if i == 3 and fal:
 		VFX.at(1, VFX.ghost.bind(rig, trail_col(), 0.24, null, null, 0.35))
-	var extra: Dictionary = {}
-	if i == 3:
-		extra = {"jump_h": 0.48 if fal else 0.34, "jump_start": 0.08, "jump_end": hit / tempo + 0.04}
+	var extra := {"base_falce":true} if fal else {"base_katana":true}
+	var inverso_katana := false
+	if not fal and rig.has_meta("lab_pose"):
+		inverso_katana=rig.get_meta("lab_pose").inverso_katana(i)
+		extra["inverso_katana"]=inverso_katana
 	var on_hit := func():
 		var n := fendente(d, r, arc, danno, "atk", i == 3)
 		if not fal and buffs.has("kat_spirit"):
@@ -315,6 +378,13 @@ func _attack(dir: Vector3) -> void:
 			frenzy("precision", 6)
 		relics.on_attack_step(self, i, d)
 	gesto(i, d, tempo, hit, 0.40 if fal else 0.68, on_hit, gap, extra)
+	if not fal and i==3:
+		# Il primo arco è l'anticipo visivo del rovescio. Un solo evento danno.
+		var incrocio := func():
+			for tr in trails:
+				if tr.side=="r": tr.go(.12,.34)
+			VFX.slash(center(),atan2(d.x,d.z),r*.75,104.,.74 if inverso_katana else -.74,inverso_katana,Color(.76,.55,1.,.51),.135,.02,1)
+		act.ev.push_front([hit*.21,incrocio])
 	procs.fire("attack", {"src": "atk", "e": t, "pos": global_position, "dir": d})
 
 func gesto(id: int, d: Vector3, dur: float, hit: float, walk: float, fn: Callable, affondo := 0.0, extra: Dictionary = {}) -> void:
@@ -329,19 +399,27 @@ func gesto(id: int, d: Vector3, dur: float, hit: float, walk: float, fn: Callabl
 		if stile in ["katana", "falce"]:
 			for tr in trails:
 				if tr.side == "r":
+					if extra.has("base_katana"):
+						tr.go(minf(.18,hit*.66+.068),.20 if id==3 else .30)
+						continue
 					tr.go(0.22 if stile == "katana" else 0.30, 0.20 if stile == "katana" else 0.07)
 			Audio.play("swing", global_position, 1.12 if stile == "katana" else 0.86)
 	var o: Dictionary = {"lab": id, "lab_serial": lab_serial, "dir": d, "dur": dur, "hit": hit, "walk": walk, "spd": speed, "ca": hit + 0.08, "can": dur * 0.78, "ev": [[maxf(0.02, hit - 0.09), windup], [hit, fn]]}
-	if stile == "shuriken":
+	if stile == "shuriken" and not extra.has("lancio_base"):
 		o["a"] = ["knives", "atk2", "knives", "bladedance", "atk4", "knives", "bladedance", "mark"][clampi(id, 0, 7)]
 		o["rs"] = 1.45
-	elif stile == "mago":
+	elif stile == "mago" and not extra.has("incanto_base"):
 		o["a"] = ["mark", "knives", "smoke", "judgement", "dominion", "veil", "clone", "mark"][clampi(id, 0, 7)]
 		o["rs"] = 1.35
 	if affondo > 0.0:
 		var width := minf(0.12, hit * 0.78)
+		if extra.has("base_falce") or extra.has("base_katana"):
+			width = hit
+			extra["passo_avanti"] = affondo
 		o.vel = func(tt: float) -> Vector3:
 			return d * (affondo / width) if tt >= hit - width and tt < hit else Vector3.ZERO
+	if extra.has("base_katana"):
+		o.ev[0][0]=hit*(.57 if id==3 else .39)
 	o.merge(extra, true)
 	start(o)
 
@@ -350,19 +428,26 @@ func fendente(d: Vector3, r: float, arc: float, mult: float, src: String, forte 
 	var c := trail_col() if col_override.r < 0 else col_override
 	var g: int = act.get("lab", 0)
 	var fal := stile == "falce"
-	var tilts_kat: Array = [-0.34, 0.36, -0.08, 0.0, 0.04, 0.34, 0.0, -0.22, -0.34, 0.0, 0.42, 0.0]
-	var pitches_kat: Array = [0.08, -0.06, -0.04, 0.64, 0.0, 0.14, 0.0, 0.06, -0.12, 0.0, -0.10, 0.68]
+	var tilts_kat: Array = [-0.34, 0.36, -0.08, 0.41, 0.04, 0.34, 0.0, -0.22, -0.34, 0.0, 0.42, 0.0]
+	var pitches_kat: Array = [0.08, -0.06, -0.04, -0.13, 0.0, 0.14, 0.0, 0.06, -0.12, 0.0, -0.10, 0.68]
 	var tilts_fal: Array = [-0.32, 0.38, 0.18, 0.0, 0.12, -0.42, 0.0, 0.14, 0.0, -0.36, 0.36, 0.0]
 	var pitches_fal: Array = [0.04, -0.10, 0.10, 0.60, 0.10, -0.12, 0.58, 0.04, 0.0, 0.14, -0.14, 0.64]
 	var idx := clampi(g, 0, 11)
 	var tilt: float = (tilts_fal if fal else tilts_kat)[idx]
 	var pitch: float = (pitches_fal if fal else pitches_kat)[idx]
+	var base_kat := src=="atk" and act.has("base_katana")
+	var specchio := bool(act.get("inverso_katana",false))
+	if base_kat:
+		tilt=[-.24,-.78,-.91,-.50][idx]*(-1.0 if specchio else 1.0)
+		pitch=[-.07,.035,.01,-.065][idx]
 	var q := global_position + Vector3.UP * (0.90 if fal else 1.02)
 	var yaw_ := atan2(d.x, d.z)
 	var old := VFX.pri
 	VFX.pri = 2
-	VFX.slash(q, yaw_, r, arc, tilt, g == 1 or g == 5 or g == 10, c, 0.26 if fal else 0.20, pitch, 2 if fal else 1)
-	if forte:
+	var inverso := ((g!=1)!=specchio) if base_kat else (g==1 or g==5 or g==10)
+	var colore := c.lerp(Color("d8e6ff"),.44) if base_kat else c
+	VFX.slash(q,yaw_,r,arc,tilt,inverso,colore,.26 if fal else (.155 if base_kat else .20),pitch,2 if fal else 1)
+	if forte and not base_kat:
 		VFX.slash(q + Vector3.UP * 0.08, yaw_ + 0.05, r * 1.05, arc, tilt * (0.6 if fal else -1.0), not (g == 1 or g == 5), c.lerp(Color.WHITE, 0.32), 0.22, pitch, 2 if fal else 1)
 	VFX.pri = old
 	var hits := area(global_position + d * 0.30, r, d, arc)
@@ -412,7 +497,12 @@ func take(n: float, from: Vector3, o: Dictionary = {}) -> bool:
 			inv = 0.70
 			skills.call("kat_counter", d, from)
 			return false
-	return super(n * relics.incoming_dmg_mult(), from, o)
+	if buffs.has("egida"):
+		n *= 1.0 - buffs.egida.v
+	var ricevuto := super(n * relics.incoming_dmg_mult(), from, o)
+	if ricevuto and n > 0 and o.get("ostile",false):
+		prova_debolezza()
+	return ricevuto
 
 func _attack_shuriken() -> void:
 	var i := combo % 4
@@ -423,7 +513,7 @@ func _attack_shuriken() -> void:
 	var c := trail_col()
 	var tempo: float = [0.26, 0.25, 0.30, 0.40][i]
 	var hit: float = tempo * 0.36
-	var extra: Dictionary = {"jump_h": 0.55, "jump_start": 0.08, "jump_end": 0.72} if i == 3 else {}
+	var extra: Dictionary = {"lancio_base":true}
 	var fn := func():
 		colpi_lab += 1
 		var fans: Array = [[0.0], [-0.09, 0.09], [-0.16, 0.0, 0.16], [-0.28, -0.14, 0.0, 0.14, 0.28]]
@@ -519,5 +609,5 @@ func _attack_mago() -> void:
 					Run.cur.call("scarica", orig, orig + d * 9.5, c, 1.2, 0.24)
 				VFX.shake(0.24)
 		relics.on_attack_step(self, i, d)
-	gesto(i if i < 3 else 2, d, tempo, hit, 0.78, fn, 0.0, {})
+	gesto(i if i < 3 else 2, d, tempo, hit, 0.78, fn, 0.0, {"incanto_base":i})
 	procs.fire("attack", {"src": "atk", "e": t, "pos": global_position, "dir": d})
