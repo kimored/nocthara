@@ -73,6 +73,7 @@ func scegli(id: String, force := false) -> void:
 			wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			wm.set_meta("lab_base", Vector3.ZERO)
 			wm.set_meta("lab_tip", Vector3(0, 0.10, 0))
+		rig.set_meta("lab_pose", Pose.new(rig, self, stile))
 		return
 	if stile == "shuriken":
 		# Shuriken con animazioni native da Ninja e shuriken compatto nel palmo (11 cm).
@@ -83,6 +84,7 @@ func scegli(id: String, force := false) -> void:
 			wm.material_override = null
 			wm.set_meta("lab_base", Vector3.ZERO)
 			wm.set_meta("lab_tip", Vector3(0, 0.11, 0))
+		rig.set_meta("lab_pose", Pose.new(rig, self, stile))
 		return
 	rig.equip("r", "sword" if stile == "katana" else "scythe")
 	var w: MeshInstance3D = rig.weapons.r

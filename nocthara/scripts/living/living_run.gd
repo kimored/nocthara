@@ -411,7 +411,7 @@ func prepare_render_warmup() -> void:
 	vfx_pool.clear_all()
 
 func _lod_v14() -> void:
-	if not Settings.mobile or DisplayServer.get_name() == "headless":
+	if Settings.web or not Settings.mobile or DisplayServer.get_name() == "headless":
 		return
 	for k in ["skeleton"] + _ospiti():
 		var fatte := {}
@@ -441,6 +441,8 @@ func _compatta(src: ArrayMesh, liv: int) -> ArrayMesh:
 			return null
 		var by: PackedByteArray = lods[liv].index_data
 		var passo := 2 if n < 65536 else 4
+		if by.is_empty() or by.size() % (passo * 3) != 0:
+			return null
 		var ids := PackedInt32Array()
 		ids.resize(by.size() / passo)
 		var mappa := PackedInt32Array()

@@ -8,7 +8,10 @@ var w: WorldEnv
 const GESTI := ["menu_lama", "menu_filo", "menu_collo", "menu_guardia"]
 var prova := []  ## banco prova: animazioni scelte
 var _pos := 0.0
-var _ult := ""
+const Pose := preload("res://scripts/actors/pose.gd")
+const Armi := preload("res://scripts/actors/armi.gd")
+var disciplina := "pugnali"
+var giro := ""
 var th := ""  ## tema e figura (vuoti = quelli del giocatore)
 var who := "assassin"
 var scie := {}  ## mezzelune di luce dietro le lame quando girano svelte: lato -> [scia, ultima punta]
@@ -53,7 +56,8 @@ func _ready() -> void:
 	rig.rotation.y = -.28
 	add_child(rig)
 	if who == "assassin":
-		Player.look_from_equip(rig)
+		giro = _giro_pugnale()
+		preview_discipline("pugnali")
 		rig.aria = Vector3(1.5, .15, -.35)
 		for s in ["l", "r"]:
 			scie[s] = [Trail.new(rig, s, Color(.62, .38, 1)), Vector3.INF]
@@ -69,23 +73,54 @@ func _ready() -> void:
 func _exit_tree() -> void:
 	RenderingServer.global_shader_parameter_set("occl_on", 1.0)
 func _look() -> void:
-	Player.look_from_equip(rig)
+	if who == "assassin" and disciplina == "pugnali":
+		Player.look_from_equip(rig)
+		for lama in rig.weapons.values():
+			Armi.pugnale(lama)
+
+# Le librerie possono avere gesti diversi. Il giro vero muove il perno
+# rispetto all'indice, non soltanto il braccio rispetto al busto.
+func _giro_pugnale() -> String:
+	var migliore := ""
+	var massimo := 0.0
+	for gesto in GESTI:
+		if not rig.has(gesto):
+			continue
+		var anim := rig.ap.get_animation(gesto)
+		for side in ["r", "l"]:
+			var tr := anim.find_track(NodePath("Skeleton3D:weapon_" + side), Animation.TYPE_ROTATION_3D)
+			if tr < 0:
+				continue
+			var arco := 0.0
+			for i in range(1, anim.track_get_key_count(tr)):
+				var prima: Quaternion = anim.track_get_key_value(tr, i - 1)
+				arco += prima.angle_to(anim.track_get_key_value(tr, i))
+			if arco > massimo:
+				massimo = arco
+				migliore = gesto
+	return migliore
 
 ## Anteprima 3D live nel Rifugio: mostra l'arma o l'aura elementale della disciplina selezionata!
 func preview_discipline(disc: String, mago_elem := 0) -> void:
 	if not is_instance_valid(rig):
 		return
-	var Armi := preload("res://scripts/actors/armi.gd")
+	disciplina = disc
+	for lato in scie:
+		var scia: Trail = scie[lato][0]
+		scia.on = 0.0
+		scia.pts.clear()
+		scia.im.clear_surfaces()
+		scie[lato][1] = Vector3.INF
+	if rig.cur != "menu":
+		rig.play("menu", 0.0)
+	_pos = 0.0
 	rig.equip("l", "")
 	rig.equip("r", "")
 	if disc == "pugnali":
 		rig.set_meta("wr", "-")
 		rig.set_meta("wl", "-")
-		Player.look_from_equip(rig)
-		for w in rig.weapons.values():
-			Armi.pugnale(w)
-		return
-	if disc == "mago":
+		_look()
+	elif disc == "mago":
 		var col: Color = [Color("ff6218"), Color("48d8ff"), Color("b848ff")][mago_elem % 3]
 		for side in ["r", "l"]:
 			rig.equip(side, "dagger1")
@@ -97,18 +132,20 @@ func preview_discipline(disc: String, mago_elem := 0) -> void:
 			wm.basis = Basis.IDENTITY
 			wm.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			wm.set_instance_shader_parameter("col", Color(col.r, col.g, col.b, 0.85))
-		return
-	if disc == "shuriken":
+	elif disc == "shuriken":
 		for side in ["r", "l"]:
 			rig.equip(side, "dagger1")
 			var wm: MeshInstance3D = rig.weapons[side]
 			wm.mesh = Armi.mesh("shuriken_hand")
 			wm.material_override = null
-		return
-	rig.equip("r", "sword" if disc == "katana" else "scythe")
-	var w: MeshInstance3D = rig.weapons.r
-	w.mesh = Armi.mesh(disc)
-	w.material_override = null
+	else:
+		rig.equip("r", "sword" if disc == "katana" else "scythe")
+		var arma: MeshInstance3D = rig.weapons.r
+		arma.mesh = Armi.mesh(disc)
+		arma.material_override = null
+	if prova.is_empty():
+		rig.set_meta("lab_pose", Pose.new(rig, null, disc))
+
 func _put(n: String, p: Vector3, yaw := 0.0, s := 1.0) -> void:
 	var i := Mats.prop(n)
 	i.position = p
@@ -144,7 +181,7 @@ func _process(dt: float) -> void:
 	cam.look_at(Vector3(side * .96, 1.12, 0))
 	w.hero.global_position = Vector3(1.2, 2.6, 2.4)
 	for s in scie:
-		if rig.weapons.has(s):
+		if disciplina == "pugnali" and rig.weapons.has(s):
 			var q := rig.tip(s)
 			if scie[s][1] != Vector3.INF and q.distance_to(scie[s][1]) > 3.6 * dt:
 				scie[s][0].on = dt + .02
@@ -159,10 +196,8 @@ func _process(dt: float) -> void:
 		_pos = p
 	elif rig.cur == "menu":  # il gesto parte solo quando il riposo ricomincia: la posa coincide e non si vede lo stacco
 		var p := rig.ap.current_animation_position
-		if p < _pos:
-			var L := GESTI.filter(func(g): return g != _ult)
-			_ult = L.pick_random()
-			rig.play(_ult, .25)
+		if p < _pos and disciplina == "pugnali" and giro != "":
+			rig.play(giro, .25)
 			p = 0.0
 		_pos = p
 	elif rig.has("menu") and not rig.ap.is_playing():

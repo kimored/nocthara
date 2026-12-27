@@ -23,6 +23,11 @@ func _init(a: String, s: float, r := false) -> void:
 	ic.stretch_mode = TextureRect.STRETCH_SCALE
 	add_child(ic)
 func set_id(i: String) -> void:
+	if i != id:
+		last_cd = 0.0
+		flash = 0.0
+		for k in ["cd", "flash", "dim"]:
+			(ic.material as ShaderMaterial).set_shader_parameter(k, 0.0)
 	id = i
 	ic.texture = UI.tex(("items/pot_" + i.substr(4)) if i.begins_with("pot_") else "skills/" + i) if i != "" else null
 func _process(dt: float) -> void:

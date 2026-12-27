@@ -30,8 +30,11 @@ func _ready() -> void:
 func refresh() -> void:
 	var L: Array = Profile.d.load
 	for i in 3:
-		btn["skill%d" % (i + 1)].set_id(L[i])
+		var icon: SkillIcon = btn["skill%d" % (i + 1)]
+		icon.set_id(L[i])
+		icon.visible = editing or icon.id != ""
 	btn.ult.set_id(Profile.d.ult)
+	btn.ult.visible = editing or btn.ult.id != ""
 	btn.attack.set_id("attack")
 	btn.dodge.set_id("dodge")
 	btn.potion1.set_id("pot_hp")
@@ -156,7 +159,6 @@ func _process(_d: float) -> void:
 	if not r or not r.player:
 		return
 	btn.interact.visible = r.near != null
-	btn.ult.visible = Profile.d.ult != ""
 	_aim_line(r)
 
 func _aim_line(r: Run) -> void:

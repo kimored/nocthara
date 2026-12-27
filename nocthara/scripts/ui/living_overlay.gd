@@ -46,20 +46,6 @@ func _draw() -> void:
 	if run.lotta < 0 and not run.boss:
 		_porte()
 	_pericoli_e_frecce()
-	_sincronizza_tasti_touch()
-
-func _sincronizza_tasti_touch() -> void:
-	var pad: TouchPad = Game.hud.touch
-	if pad and pad.btn.has("potion2"):
-		pad.btn["potion2"].visible = false
-	for i in 3:
-		var bn := "skill%d" % (i + 1)
-		if pad and pad.btn.has(bn):
-			pad.btn[bn].visible = Profile.d.load[i] != ""
-	if pad and pad.btn.has("ult"):
-		pad.btn["ult"].visible = Profile.d.ult != ""
-	for ic in Game.hud.icons:
-		ic.visible = ic.id != "" and ic.id != "pot_en"
 
 func _pannello_disciplina() -> void:
 	var p: Duellante = run.player

@@ -97,6 +97,12 @@ func refresh() -> void:
 	var ids:= ["pot_hp", "pot_en", "attack", L[0], L[1], L[2], Profile.d.ult, "dodge"]
 	for i in icons.size():
 		icons[i].set_id(ids[i])
+		if run is LivingRun:
+			icons[i].visible = ids[i] != "" and ids[i] != "pot_en"
+	# Ricompense e Forgia cambiano il carico locale senza emettere Profile.updated.
+	if is_instance_valid(touch) and touch.is_node_ready():
+		touch.refresh()
+		touch.btn.potion2.visible = not (run is LivingRun)
 
 func layout() -> void:
 	if not is_inside_tree():

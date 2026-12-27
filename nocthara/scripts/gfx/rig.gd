@@ -58,8 +58,13 @@ func _build() -> void:
 	sk = s.find_children("*", "Skeleton3D", true, false)[0]
 	sk.name = "Skeleton3D"
 	var m:= Mats.pbr("chars", char_name, "hero", {"emi_mul": 2.6}) if char_name == "assassin" else (Mats.pbr("chars", char_name, "char") if ResourceLoader.exists("res://assets/chars/%s_nrm.png" % char_name) else Mats.pbr("chars", char_name, "hero", {"emi_mul": 2.2, "moon_str": 0.34, "fill": 0.46, "cap": 0.42}))
+	# Su WebGL conserva lo skin del GLB e i suoi LOD importati. Le armi
+	# sono nodi separati e restano visibili anche se il corpo viene scartato.
+	var web_body := Settings.web and char_name != "assassin"
 	for c in sk.find_children("*", "MeshInstance3D", true, false):
-		if Settings.mobile and not lite:
+		if web_body:
+			c.custom_aabb = c.mesh.get_aabb().grow(1.0)
+		elif Settings.mobile and not lite:
 			var reduced:= "res://orda_meshes/%s_%s.res" % [char_name, c.name]
 			if ResourceLoader.exists(reduced):
 				c.mesh = load(reduced)
@@ -218,6 +223,8 @@ func _process(dt: float) -> void:
 		if advance_pose:
 			var started := Time.get_ticks_usec()
 			ap.advance(_acc)
+			if has_meta("lab_pose"):
+				get_meta("lab_pose").aggiorna(_acc)
 			_acc = 0.0
 			if is_instance_valid(Run.cur): Run.cur.v5_anim_us += Time.get_ticks_usec()-started
 

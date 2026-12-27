@@ -20,7 +20,8 @@ var grip_samples := 0
 
 func _init(r: Rig, player: Player, s: String) -> void:
 	rig=r; p=player; stile=s; sk=r.sk
-	for b in ["chest","uarm_l","farm_l","hand_l","uarm_r","farm_r","hand_r"]:
+	var mani := AnimBuilder.new(sk).mani if stile in ["mago","shuriken"] else {}
+	for b in ["clav_l","clav_r","neck","head","chest","uarm_l","farm_l","hand_l","uarm_r","farm_r","hand_r"]:
 		var id := sk.find_bone(b)
 		if id < 0: return
 		bones[b]=id
@@ -32,7 +33,15 @@ func _init(r: Rig, player: Player, s: String) -> void:
 			for k in 3:
 				var id := sk.find_bone("dito%d%d_%s"%[j,k,side])
 				if id >= 0:
-					dita[side].append([id,sk.get_bone_rest(id).basis.get_rotation_quaternion()])
+					var chiusa := sk.get_bone_rest(id).basis.get_rotation_quaternion()
+					var nome := sk.get_bone_name(id)
+					var fattore := .86 if stile == "mago" else (.46 if j < 2 else .16)
+					var aperta := chiusa
+					if mani.has(nome):
+						var base := sk.get_bone_global_rest(id).basis
+						var parent := sk.get_bone_global_rest(sk.get_bone_parent(id)).basis
+						aperta = (parent.inverse() * Basis(AnimBuilder._pot(mani[nome], fattore)) * base).orthonormalized().get_rotation_quaternion()
+					dita[side].append([id, chiusa, aperta])
 					if j>0 and k==0: points.append(sk.get_bone_global_rest(id).origin)
 		var center:= h.origin
 		if points.size()==4:
@@ -40,20 +49,40 @@ func _init(r: Rig, player: Player, s: String) -> void:
 		else:
 			center=h.origin+(h.origin-(rest["farm_"+side] as Transform3D).origin).normalized()*.08
 		var largo:= (points[0]-points[3]).normalized() if points.size()==4 else Vector3.UP
-		palmi[side]={"at":h.affine_inverse()*h.origin.lerp(center,.74),"basis":AnimBuilder.frame(largo,(center-h.origin).normalized())}
+		var nocche := h.origin.lerp(center, .74)
+		var perno := sk.find_bone("weapon_" + side)
+		if perno >= 0 and points.size() == 4 and stile in ["katana", "falce"]:
+			nocche = sk.get_bone_global_rest(perno).origin - largo * .031
+		palmi[side]={"at":h.affine_inverse()*nocche,"basis":AnimBuilder.frame(largo,(center-h.origin).normalized())}
 	for n in ["pelvis","spine","thigh_l","shin_l","foot_l","thigh_r","shin_r","foot_r"]:
 		var id:=sk.find_bone(n)
 		if id>=0:
 			feet[n]=id
 			rest[n]=sk.get_bone_global_rest(id)
-	if rig.weapons.has("r"):
-		var w: MeshInstance3D=rig.weapons.r
-		(w.get_parent() as BoneAttachment3D).bone_name="hand_r"
-		w.position=palmi.r.at
-	if rig.weapons.has("l") and stile in ["shuriken","mago"]:
-		var wl: MeshInstance3D=rig.weapons.l
-		(wl.get_parent() as BoneAttachment3D).bone_name="hand_l"
-		wl.position=palmi.l.at
+	if stile == "pugnali":
+		return
+	for side in rig.weapons:
+		var w: MeshInstance3D = rig.weapons[side]
+		(w.get_parent() as BoneAttachment3D).bone_name = "hand_" + side
+		w.position = palmi[side].at
+		if stile == "shuriken":
+			# Piano della stella fra pollice e indice, solidale al polso anche nel lancio.
+			_apri_dita()
+			var pollice := sk.find_bone("dito02_" + side)
+			var indice := sk.find_bone("dito12_" + side)
+			if pollice < 0 or indice < 0:
+				continue
+			var inv := sk.get_bone_global_pose(bones["hand_" + side]).affine_inverse()
+			var a := inv * sk.get_bone_global_pose(pollice).origin
+			var b := inv * sk.get_bone_global_pose(indice).origin
+			var pinza := (a + b) * .5
+			var normale := (b - a).normalized()
+			var x := pinza.cross(normale).normalized()
+			var y := normale.cross(x)
+			w.basis = Basis(x, y, normale)
+			w.position = pinza + y * .065
+		elif stile == "mago":
+			w.basis = Basis.IDENTITY
 
 # Pose [azimut, elevazione, mano x, mano y, mano z, torsione, inclinazione].
 # 0..3 combo base; 4..11 tecniche cinematografiche, iaido, parry, zanshin, salti e vortici.
@@ -119,46 +148,6 @@ const FAL := [
 	[[.02,1.52,-.04,.24,.14,0,-.26],[0,.16,-.02,-.22,.46,0,.36],[.06,-.76,-.03,-.48,.26,0,.48]]
 ]
 
-# Pose asimmetriche a due mani indipendenti: [rx, ry, rz, lx, ly, lz, torso_yaw, torso_pitch]
-# Tutti i target restano entro la portata anatomica naturale delle spalle (nessuna torsione innaturale!).
-const SHU_D := [
-	# 0: Lancio rapido destro
-	[[-.28,-.18,.12, .22,-.16,.34, -.32,.14], [-.12,-.14,.44, .26,-.24,.10, .24,.18], [-.18,-.22,.32, .24,-.20,.20, .28,.12]],
-	# 1: Lancio rapido sinistro
-	[[-.22,-.16,.34, .28,-.18,.12, .32,.14], [-.26,-.24,.10, .12,-.14,.44, -.24,.18], [-.24,-.20,.20, .18,-.22,.32, -.28,.12]],
-	# 2: Doppio lancio a ventaglio
-	[[-.14,-.18,.30, .14,-.18,.30, 0,.12], [-.32,-.16,.38, .32,-.16,.38, 0,.20], [-.34,-.22,.24, .34,-.22,.24, 0,.14]],
-	# 3: Capriola acrobatica in volo
-	[[-.20,-.06,.24, .20,-.06,.24, 0,-.10], [-.30,-.22,.40, .30,-.22,.40, 0,.24], [-.32,-.28,.22, .32,-.28,.22, 0,.16]],
-	# 4: Lancio Fuma (carica laterale pulita -> rilascio in avanti)
-	[[-.36,-.16,.04, .20,-.14,.38, -.46,.12], [-.10,-.14,.46, .28,-.24,.08, .30,.22], [-.16,-.22,.32, .26,-.22,.16, .38,.14]],
-	# 5: Mitraglia rapida alternata
-	[[-.28,-.18,.18, .14,-.16,.44, -.22,.18], [-.14,-.16,.44, .28,-.18,.18, .22,.18], [-.28,-.18,.18, .14,-.16,.44, -.22,.18]],
-	# 6: Tornado 360
-	[[-.36,-.18,.18, .36,-.18,.18, -.25,.16], [-.38,-.16,.24, .38,-.16,.24, 0,.20], [-.36,-.18,.18, .36,-.18,.18, .25,.16]],
-	# 7: Sigillo / Chiusura Gabbia
-	[[-.18,-.06,.34, .18,-.06,.34, 0,-.04], [-.12,-.16,.42, .12,-.16,.42, 0,.16], [-.14,-.18,.38, .14,-.18,.38, 0,.14]]
-]
-
-const MAG_D := [
-	# 0: Lancio mano destra (sinistra morbida al fianco)
-	[[-.28,-.12,.16, .26,-.20,.26, -.26,.04], [-.12,-.10,.46, .28,-.22,.16, .18,.12], [-.18,-.16,.38, .26,-.20,.20, .14,.08]],
-	# 1: Lancio mano sinistra (destra morbida al fianco)
-	[[-.26,-.20,.26, .28,-.12,.16, .26,.04], [-.28,-.22,.16, .12,-.10,.46, -.18,.12], [-.26,-.20,.20, .18,-.16,.38, -.14,.08]],
-	# 2: Spinta a due palmi
-	[[-.22,-.16,.22, .22,-.16,.22, 0,-.02], [-.14,-.12,.46, .14,-.12,.46, 0,.16], [-.20,-.16,.40, .20,-.16,.40, 0,.12]],
-	# 3: Fascio continuo / Soffio del Drago
-	[[-.18,-.14,.28, .20,-.18,.24, -.14,.06], [-.12,-.12,.46, .18,-.16,.38, .08,.18], [-.12,-.12,.46, .18,-.16,.38, .08,.18]],
-	# 4: Evocazione Celeste (mano destra alzata, sinistra al petto)
-	[[-.20,.14,.22, .24,-.14,.30, -.12,-.12], [-.18,.22,.20, .22,-.10,.34, -.08,-.18], [-.18,.04,.36, .24,-.16,.28, .04,.04]],
-	# 5: Nova / Era Glaciale (apertura ampia -> chiusura)
-	[[-.38,-.08,.18, .38,-.08,.18, 0,-.10], [-.40,-.04,.22, .40,-.04,.22, 0,-.08], [-.14,-.14,.44, .14,-.14,.44, 0,.18]],
-	# 6: Spuntoni dal Suolo (mani alzate -> spinta verso terra)
-	[[-.22,.10,.26, .22,.10,.26, 0,-.10], [-.22,-.32,.40, .22,-.32,.40, 0,.28], [-.24,-.34,.34, .24,-.34,.34, 0,.26]],
-	# 7: Controllo / Tempesta
-	[[-.26,-.04,.36, .26,-.10,.32, -.10,-.02], [-.22,-.10,.40, .26,-.04,.36, .10,.04], [-.26,-.04,.36, .26,-.10,.32, -.10,-.02]]
-]
-
 func _mix(a: Array,b: Array,t: float) -> Array:
 	var v: Array=[]
 	for j in a.size(): v.append(lerpf(a[j],b[j],t))
@@ -186,23 +175,189 @@ func _leg(side: String,target: Vector3,pole: Vector3) -> void:
 	sk.set_bone_pose_rotation(feet[f],(a.inverse()*b).orthonormalized().get_rotation_quaternion())
 	sk.set_bone_pose_rotation(feet[h],(b.inverse()*rh.basis).orthonormalized().get_rotation_quaternion())
 
+# Per ogni disciplina: metri per ciclo, altezza del recupero, busto in
+# corsa, larghezza aggiuntiva per piede, piede avanzato, torsione a riposo.
+const PASSI := {
+	"katana":   [2.78, .29, .30, .038, .132, -.30],
+	"falce":    [3.05, .34, .34, .104, .082, .19],
+	"shuriken": [2.44, .31, .46, .044, -.145, .38],
+	"mago":     [2.68, .21, .16, .025, .085, -.14],
+	"pugnali":  [2.60, .26, .27, .046, -.080, .18],
+}
+
+func _passo(spec: Array, rifugio: bool, respiro: float) -> void:
+	var a := gait * TAU
+	var peso := sin(a) * locomotion
+	var spinta := sin(2.0 * a - .38) * locomotion
+	var fal := stile == "falce"
+	var t := locomotion
+	var avanti := Vector3.BACK
+	if not rifugio and p.velocity.length_squared() > .01:
+		var v := p.velocity.rotated(Vector3.UP, -p.yaw)
+		avanti = Vector3(v.x, 0, v.z).normalized()
+	var ampiezza: float = spec[3]
+	var lato := .025 * sin(phase * .81) if rifugio else 0.0
+	var piega := .015 + ampiezza * .12 if rifugio else .046 + ampiezza * .32
+	var calo := lerpf(piega, .09 if fal else .075, t) + spinta * (.035 if fal else .024)
+	var centro := Vector3(lato - peso * .028, -calo + respiro * .003, -.012)
+	var id: int = feet.pelvis
+	sk.set_bone_pose_position(id, sk.get_bone_rest(id).origin + sk.get_bone_global_pose(sk.get_bone_parent(id)).basis.inverse() * centro)
+	var giro := lerpf(spec[5], -.23 if stile == "katana" else .0, t)
+	var china := lerpf(.015 if rifugio else .105, spec[2], t) + .014 * spinta
+	_joint("pelvis", Basis(Vector3.UP, giro * .32 - peso * .12) * Basis(Vector3.RIGHT, china * .23))
+	for side in ["r", "l"]:
+		var dx := 1.0 if side == "l" else -1.0
+		var piede: Vector3 = rest["foot_" + side].origin
+		piede.x += dx * lerpf(ampiezza, .015 if fal else -.024, t)
+		piede.z += dx * float(spec[4]) * (1.0 - t)
+		# Appoggio a velocità costante, tallone che sale prima del ginocchio.
+		var f := fmod(gait + (.5 if side == "l" else 0.0), 1.0)
+		var contatto := .86 / float(spec[0])
+		var volo := clampf((f - contatto) / (1.0 - contatto), 0.0, 1.0)
+		var z := .43 - f * float(spec[0]) if f < contatto else lerpf(-.43, .43, smoothstep(.08, .91, volo))
+		var alza := sin(PI * volo) * (1.0 + .38 * cos(PI * volo))
+		piede += (avanti * z + Vector3.UP * alza * float(spec[1])) * t
+		_leg(side, piede, Vector3(dx * .16, 0, 1))
+		var caviglia: int = feet["foot_" + side]
+		var punta := .65 * alza * (1.0 - volo) - .12 * sin(PI * volo)
+		var rot := Basis(Vector3.UP, dx * .14 * (1.0 - t)) * Basis(Vector3.RIGHT, punta * t)
+		var parent := sk.get_bone_global_pose(feet["shin_" + side]).basis
+		var suola: Basis = rot * rest["foot_" + side].basis
+		sk.set_bone_pose_rotation(caviglia, (parent.inverse() * suola).orthonormalized().get_rotation_quaternion())
+	# Il giro originale ha la precedenza su busto, polso e dita.
+	if stile == "pugnali":
+		_pugnali(giro, respiro)
+		return
+	var torsione := peso * (.10 if fal else .16)
+	_joint("spine", Basis(Vector3.UP, giro * .35 + torsione) * Basis(Vector3.RIGHT, china * .42))
+	_joint("chest", Basis(Vector3.UP, giro * .33 + torsione) * Basis(Vector3.RIGHT, china * .35 - .013 * respiro))
+	_joint("neck", Basis(Vector3.UP, -.36 * giro) * Basis(Vector3.RIGHT, -.40 * china))
+	_joint("head", Basis(Vector3.UP, -.45 * giro - torsione + .045 * sin(phase)) * Basis(Vector3.RIGHT, -.40 * china))
+	for side in ["l", "r"]:
+		_joint("clav_" + side, Basis.IDENTITY)
+
+func _pugnali(giro: float, respiro: float) -> void:
+	var peso := 1.0
+	if rig.cur != "menu" and rig.ap != null:
+		var pos := rig.ap.current_animation_position
+		peso = 1.0 - smoothstep(.0, .32, minf(pos, rig.ap.current_animation_length - pos))
+	if peso <= .001:
+		return
+	# Tieni il petto alto e le braccia sciolte. Ai bordi del gesto
+	# raccorda queste rotazioni alle chiavi animate del giocoliere.
+	var originali := {}
+	if peso < 1.0:
+		for id in bones.values():
+			originali[id] = sk.get_bone_pose_rotation(id)
+		for side in dita:
+			for d in dita[side]:
+				originali[d[0]] = sk.get_bone_pose_rotation(d[0])
+		originali[feet.spine] = sk.get_bone_pose_rotation(feet.spine)
+	_joint("spine", Basis(Vector3.UP, giro * .4))
+	_joint("chest", Basis(Vector3.UP, giro * .3) * Basis(Vector3.RIGHT, -.018 * respiro))
+	_joint("neck", Basis(Vector3.UP, -giro * .5))
+	_joint("head", Basis(Vector3.UP, -giro * .28 + .07 * respiro))
+	for side in ["r", "l"]:
+		var dx := 1.0 if side == "l" else -1.0
+		_joint("clav_" + side, Basis.IDENTITY)
+		var spalla := sk.get_bone_global_pose(bones["uarm_" + side]).origin
+		var offset := Vector3(.10, -.51, .045) if side == "l" else Vector3(-.085, -.37, .25 + .018 * respiro)
+		_arm(side, spalla + offset, Vector3(0, .38 if side == "r" else .13, 1).normalized(), Vector3(dx * .6, -.78, -.55))
+	for id in originali:
+		var rot: Quaternion = originali[id]
+		sk.set_bone_pose_rotation(id, rot.slerp(sk.get_bone_pose_rotation(id), peso))
+
+func _mani_libere(rifugio: bool, respiro: float) -> void:
+	var mago := stile == "mago"
+	for side in ["r", "l"]:
+		var dx := 1.0 if side == "l" else -1.0
+		var swing := dx * cos(gait * TAU - .62)
+		var spalla := sk.get_bone_global_pose(bones["uarm_" + side]).origin
+		var offset: Vector3
+		var asse: Vector3
+		if mago:
+			# Una mano sorregge l'elemento, l'altra lo modella. In corsa si
+			# alternano, senza traslare il personaggio sopra il terreno.
+			if rifugio:
+				offset = Vector3(.085, -.43, .20) if side == "l" else Vector3(.055, -.12 + .037 * respiro, .37)
+			else:
+				offset = Vector3(dx * .085, -.20, .34).lerp(Vector3(dx * .081, -.31 + .10 * swing, .14 + .26 * swing), locomotion)
+			asse = Vector3(dx, .28 + .2 * respiro, .09).normalized()
+		else:
+			# Stella pronta al lancio sul lato destro, seconda mano in equilibrio.
+			if rifugio:
+				offset = Vector3(.08,-.48,.085) if side == "l" else Vector3(.095,-.10,.27 + respiro * .02)
+			else:
+				var guardia := Vector3(.055,-.23,.38) if side == "l" else Vector3(.046,-.12,.25)
+				var scatto := Vector3(.10,-.31,-.27 + .15 * swing) if side == "l" else Vector3(.10,-.15 + .07 * swing,.26 + .10 * swing)
+				offset = guardia.lerp(scatto, locomotion)
+			asse = Vector3(dx * .74, .55, .28).normalized()
+		var gomito := Vector3(dx * .84, -.83, -.55)
+		_arm(side, spalla + offset, asse, gomito)
+	_apri_dita()
+
+func _apri_dita() -> void:
+	for side in ["r", "l"]:
+		for d in dita[side]:
+			sk.set_bone_pose_rotation(d[0], d[2])
+
+func _riposo(dt: float, rifugio: bool) -> void:
+	var spec: Array = PASSI[stile]
+	var respiro := sin(phase * (1.62 if rifugio else 2.4))
+	_passo(spec, rifugio, respiro)
+	if stile == "pugnali":
+		return
+	if stile in ["mago","shuriken"]:
+		_mani_libere(rifugio, respiro)
+		return
+	var fal := stile == "falce"
+	var v: Array
+	if rifugio:
+		# Filo della katana basso, fuori dalla gamba. Falce alta, taglio all'esterno.
+		v = [-1.21,1.06,-.17,-.19,.28,.19,.015] if fal else [-1.10,-.58,-.12,-.41,.29,-.30,.015]
+		v[1] += .023 * respiro
+	else:
+		var passo := cos(gait * TAU - .6)
+		var ferma := [-1.25,.84,-.14,-.17,.31,.19,.10] if fal else [-.42,.51,-.08,-.24,.39,-.30,.10]
+		var corsa := [-1.98,.51,-.20,-.22,.19,.0,.34] if fal else [-2.30,.08,-.22,-.35,.105,-.23,.30]
+		v = _mix(ferma, corsa, locomotion)
+		v[0] += passo * locomotion * (.14 if fal else .065)
+		v[1] += sin(gait * TAU * 2.0 - .65) * locomotion * (.075 if fal else .032)
+		if previous.size() == 7:
+			var alpha := 1.0 - exp(-dt * 22.0)
+			v[0] = lerp_angle(previous[0], v[0], alpha)
+			for i in range(1,5):
+				v[i] = lerpf(previous[i], v[i], alpha)
+	v[3] += .008 * respiro * (1.0 - locomotion)
+	previous = v.duplicate()
+	_presa(v, -.96 if fal and rifugio else (-.30 if fal else -.09))
+
 func aggiorna(dt: float) -> void:
-	if not bones.has("hand_r") or p.dead or rig.act in ["death","hit","stun","dash","dash_b"]:
+	if not feet.has("foot_r") or not feet.has("foot_l"):
+		return
+	phase += dt
+	if p == null:
+		_riposo(dt, true)
+		return
+	if p.dead or rig.act in ["death","hit","stun","dash","dash_b"]:
 		rig.position.y=move_toward(rig.position.y,0.0,dt*14.0)
 		return
 	var fal:=stile=="falce"
 	var dual:=stile in ["shuriken","mago"]
-	var mago:=stile=="mago"
 	var active: bool=p.act.has("lab")
-	phase+=dt
 	var speed:=Vector2(p.velocity.x,p.velocity.z).length()
 	locomotion=move_toward(locomotion,clampf(speed/3.2,0.0,1.0),dt*9.0)
-	gait=fmod(gait+speed*dt/(1.35 if fal else 1.48),1.0)
+	gait = fmod(gait + minf(speed, 9.0) * dt / float(PASSI[stile][0]), 1.0)
+	if p.act.is_empty() and (dual or p.get("parry") <= 0.0):
+		rig.position.y = move_toward(rig.position.y, 0.0, dt * 18.0)
+		_riposo(dt, false)
+		return
+	if dual:
+		# Durante il lancio l'AnimationTree governa il corpo e il polso.
+		_apri_dita()
+		return
 	var u:=clampf(float(p.act.get("t",0.0))/maxf(.01,float(p.act.get("dur",.5))),0,1)
 	var h:=clampf(float(p.act.get("hit",.24))/maxf(.01,float(p.act.get("dur",.5))),.18,.78)
-	if dual:
-		_aggiorna_dual(dt,mago,active,u,h)
-		return
 	var list: Array=FAL if fal else KAT
 	var g:=clampi(int(p.act.get("lab",0)),0,list.size()-1)
 	var guard: Array=[-.52,.58,-.12,-.24,.35,-.20,.08] if not fal else [1.40,.75,-.10,-.29,.24,.20,.09]
@@ -264,7 +419,6 @@ func aggiorna(dt: float) -> void:
 	rig.position.y=jump_y if active and jump_y>0.0 else move_toward(rig.position.y,0.0,dt*18.0)
 	if spin_angle!=0.0:
 		rig.rotation.y=p.yaw+spin_angle
-	var axis:=Vector3(sin(v[0])*cos(v[1]),sin(v[1]),cos(v[0])*cos(v[1])).normalized()
 	if feet.has("pelvis"):
 		_joint("pelvis",Basis(Vector3.UP,float(v[5])*.44)*Basis(Vector3.RIGHT,float(v[6])*.38))
 		_joint("spine",Basis(Vector3.UP,float(v[5])*.48)*Basis(Vector3.RIGHT,float(v[6])*.64))
@@ -297,6 +451,12 @@ func aggiorna(dt: float) -> void:
 				base.y+=air_tuck*(1.1 if side=="l" else .75)
 				base.z+=-air_tuck*.45 if side=="l" else air_tuck*.35
 			_leg(side,base,Vector3(sign_*.15,0,1))
+	var roll: float=(.16 if fal else -.09)*sin(PI*u) if active else (.12 if fal else .0)
+	_presa(v, roll)
+
+func _presa(v: Array, roll: float) -> void:
+	var fal := stile == "falce"
+	var axis:=Vector3(sin(v[0])*cos(v[1]),sin(v[1]),cos(v[0])*cos(v[1])).normalized()
 	var center: Vector3=(sk.get_bone_global_pose(bones.uarm_l).origin+sk.get_bone_global_pose(bones.uarm_r).origin)*.5
 	var at:=center+Vector3(v[2],v[3],v[4])
 	# Prima della IK limita la presa all’intersezione delle due portate.
@@ -310,12 +470,11 @@ func aggiorna(dt: float) -> void:
 			var reach:=ru.origin.distance_to(rf.origin)+rf.origin.distance_to(rh.origin)-.055
 			var delta:=at-(axis*spacing if side=="l" else Vector3.ZERO)-shoulder
 			if delta.length()>reach: at-=delta-delta.limit_length(reach)
-	var pole:=Vector3(-.85,-.45,-.18)
+	var pole:=Vector3(-.66,-.81,-.29) if p == null else Vector3(-.85,-.45,-.18)
 	var hint_r: Vector3=(at-sk.get_bone_global_pose(bones.uarm_r).origin).normalized()
 	var h_r:=_arm("r",at,axis,pole,hint_r)
 	h_r=_arm("r",at-h_r*(palmi.r.at as Vector3),axis,pole,hint_r)
 	var x:=Vector3(cos(v[0]),0,-sin(v[0])).normalized()
-	var roll: float=(.16 if fal else -.09)*sin(PI*u) if active else (.12 if fal else .0)
 	x=x.rotated(axis,roll)
 	var orient:=Basis(x,axis,x.cross(axis).normalized())
 	var w: MeshInstance3D=rig.weapons.r
@@ -323,7 +482,7 @@ func aggiorna(dt: float) -> void:
 	w.position=palmi.r.at
 	var right:=sk.get_bone_global_pose(bones.hand_r)*w.position
 	var grip: Vector3=right-axis*spacing
-	var lp:=Vector3(.85,-.36,-.15)
+	var lp:=Vector3(.72,-.65,-.28) if p == null else Vector3(.85,-.36,-.15)
 	var hint_l: Vector3=(grip-sk.get_bone_global_pose(bones.uarm_l).origin).normalized()
 	var l:=_arm("l",grip,axis,lp,hint_l)
 	_arm("l",grip-l*(palmi.l.at as Vector3),axis,lp,hint_l)
@@ -343,6 +502,10 @@ func _arm(side: String, target: Vector3, axis: Vector3, pole: Vector3,hint: Vect
 	var a:=AnimBuilder.frame(q[0]-pu,pole)*AnimBuilder.frame(rf.origin-ru.origin,Vector3.BACK).inverse()*ru.basis
 	var b:=AnimBuilder.frame(q[1]-q[0],pole)*AnimBuilder.frame(rh.origin-rf.origin,Vector3.BACK).inverse()*rf.basis
 	var av: Vector3=hint if hint.length_squared()>.1 else (q[1]-q[0]).normalized()
+	if stile in ["mago","shuriken"]:
+		# Allinea le dita all'avambraccio senza far scattare il polso
+		# quando il gomito raggiunge la massima flessione.
+		axis = (axis - av * axis.dot(av)).normalized()
 	if absf(av.dot(axis))>.96: av=Vector3.RIGHT if absf(axis.dot(Vector3.RIGHT))<.8 else Vector3.BACK
 	var c:=AnimBuilder.frame(axis,av)*(palmi[side].basis as Basis).inverse()*rh.basis
 	var pb:=sk.get_bone_global_pose(sk.get_bone_parent(bones[u])).basis
@@ -351,110 +514,3 @@ func _arm(side: String, target: Vector3, axis: Vector3, pole: Vector3,hint: Vect
 	sk.set_bone_pose_rotation(bones[h],(b.inverse()*c).orthonormalized().get_rotation_quaternion())
 	for d in dita[side]: sk.set_bone_pose_rotation(d[0],d[1])
 	return c
-
-## Aggiornamento dedicato per Shuriken e Mago: pose asimmetriche naturali per mano destra e sinistra!
-func _aggiorna_dual(dt: float,mago: bool,active: bool,u: float,h: float) -> void:
-	var list: Array=MAG_D if mago else SHU_D
-	var g:=clampi(int(p.act.get("lab",0)),0,list.size()-1)
-	# Shuriken: guardia shinobi obliqua (mano sx avanti, dx al fianco) -> corsa ninja con braccia indietro!
-	# Mago: posa regale asimmetrica (mano dx alta, sx morbida al fianco) -> scivolata arcana fluida!
-	var guard: Array=[-.24,-.08,.34, .26,-.20,.26, -.16,-.04] if mago else [-.30,-.26,.16, .22,-.14,.36, -.30,.14]
-	var carry: Array=[-.32,-.26,.04, .32,-.26,.04, 0,.18] if mago else [-.32,-.30,-.06, .32,-.30,-.06, 0,.34]
-	var idle:=_mix(guard,carry,locomotion)
-	var breath:=sin(phase*(2.4 if mago else 3.0))
-	idle[1]+=breath*(.024 if mago else .014)*(1.0-locomotion)
-	idle[4]-=breath*(.020 if mago else .010)*(1.0-locomotion)
-	idle[6]+=sin(gait*TAU)*(.08 if mago else .14)*locomotion
-	var current_serial: int=p.act.get("lab_serial",-1)
-	if active and current_serial!=serial:
-		serial=current_serial
-		entry=previous.duplicate() if previous.size()==8 else idle.duplicate()
-	var v:=idle.duplicate()
-	var jump_y:=0.0
-	var spin_angle:=0.0
-	if active:
-		var seq: Array=list[g]
-		var ready:=h*.52
-		var end:=minf(.88,h+.18)
-		var flicker: float=float(p.act.get("flicker",0.0))
-		var spin_turns: float=float(p.act.get("spin_turns",0.0))
-		if flicker>0.0:
-			v=_mix(seq[0],seq[1],.5+.5*sin(u*flicker*TAU))
-		elif spin_turns>0.0:
-			var s0: float=float(p.act.get("spin_start",ready))
-			var s1: float=float(p.act.get("spin_end",.88))
-			var su:=clampf((u-s0)/maxf(.05,s1-s0),0.0,1.0)
-			v=_mix(seq[0],seq[1],smoothstep(0.0,s0,u)) if u<s0 else (_mix(seq[1],seq[2],.5+.5*sin(su*spin_turns*TAU)) if u<=s1 else _mix(seq[2],idle,smoothstep(s1,1.0,u)))
-			if u>=s0 and u<=s1: spin_angle=su*spin_turns*TAU
-		elif u<ready:
-			v=_mix(entry if entry.size()==8 else idle,seq[0],smoothstep(0.0,ready,u))
-		elif u<h:
-			v=_mix(seq[0],seq[1],smoothstep(ready,h,u))
-		elif u<end:
-			v=_mix(seq[1],seq[2],smoothstep(h,end,u))
-		else:
-			v=_mix(seq[2],idle,smoothstep(end,1.0,u))
-		var jh: float=float(p.act.get("jump_h",0.0))
-		if jh>0.0:
-			var j0: float=float(p.act.get("jump_start",.05))
-			var j1: float=float(p.act.get("jump_end",h+.03))
-			if u>=j0 and u<=j1:
-				jump_y=sin(PI*clampf((u-j0)/maxf(.05,j1-j0),0.0,1.0))*jh
-	if not active and previous.size()==8:
-		v=_mix(previous,v,1.0-exp(-dt*18.0))
-	previous=v.duplicate()
-	var hover_y: float=(.14+sin(phase*2.6)*.05) if mago else 0.0
-	rig.position.y=(jump_y+hover_y) if active and jump_y>0.0 else move_toward(rig.position.y,hover_y,dt*16.0)
-	if spin_angle!=0.0:
-		rig.rotation.y=p.yaw+spin_angle
-	if feet.has("pelvis"):
-		_joint("pelvis",Basis(Vector3.UP,float(v[6])*.42)*Basis(Vector3.RIGHT,float(v[7])*.36))
-		_joint("spine",Basis(Vector3.UP,float(v[6])*.48)*Basis(Vector3.RIGHT,float(v[7])*.62))
-	_joint("chest",Basis(Vector3.UP,float(v[6]))*Basis(Vector3.RIGHT,float(v[7])))
-	if feet.has("foot_l") and feet.has("foot_r") and feet.has("pelvis"):
-		var step:=sin(PI*u) if active else 0.0
-		var pel_id: int=feet.pelvis
-		var lower: float=((.02 if mago else .065)*step+(.01 if mago else .055)*(1.0-locomotion))*(1.0-clampf(jump_y*.8,0.0,1.0))
-		sk.set_bone_pose_position(pel_id,sk.get_bone_pose_position(pel_id)+Vector3.DOWN*lower)
-		var walk_dir:=p.velocity.rotated(Vector3.UP,-p.yaw)
-		walk_dir.y=0.0
-		walk_dir=walk_dir.normalized() if walk_dir.length_squared()>.01 else Vector3.BACK
-		var air_tuck:=clampf((jump_y+hover_y*.4)*.45,0.0,.35)
-		for side in ["l","r"]:
-			var base: Vector3=(rest["foot_"+side] as Transform3D).origin
-			var sign_: float=1.0 if side=="l" else -1.0
-			base.x+=sign_*(.04 if mago else .08)
-			if not active: base.z+=sign_*(.06 if mago else .18)*(1.0-locomotion)
-			var cycle:=fmod(gait+(.5 if side=="l" else 0.0),1.0)
-			var stride: float=.38 if mago else .46
-			var along:=lerpf(stride,-stride,cycle/.58) if cycle<.58 else lerpf(-stride,stride,smoothstep(.58,1.0,cycle))
-			var lift:=0.0 if cycle<.58 else sin(PI*(cycle-.58)/.42)*(.12 if mago else .22)
-			var walk_weight:=locomotion*(1.0-step*.65)*(1.0-clampf(jump_y,0.0,1.0))
-			base+=walk_dir*along*walk_weight+Vector3.UP*lift*walk_weight
-			if air_tuck>0.01:
-				base.y+=air_tuck*(1.0 if side=="l" else .65)
-				base.z+=-air_tuck*.40 if side=="l" else air_tuck*.30
-			_leg(side,base,Vector3(sign_*.15,0,1))
-	var center: Vector3=(sk.get_bone_global_pose(bones.uarm_l).origin+sk.get_bone_global_pose(bones.uarm_r).origin)*.5
-	var sh_r:=sk.get_bone_global_pose(bones.uarm_r).origin
-	var sh_l:=sk.get_bone_global_pose(bones.uarm_l).origin
-	var reach_r: float=(rest.uarm_r as Transform3D).origin.distance_to((rest.farm_r as Transform3D).origin)+(rest.farm_r as Transform3D).origin.distance_to((rest.hand_r as Transform3D).origin)-.055
-	var at_r: Vector3=sh_r+(center+Vector3(v[0],v[1],v[2])-sh_r).limit_length(reach_r)
-	var at_l: Vector3=sh_l+(center+Vector3(v[3],v[4],v[5])-sh_l).limit_length(reach_r)
-	var dir_r: Vector3=(at_r-sh_r).normalized()
-	var dir_l: Vector3=(at_l-sh_l).normalized()
-	# L'asse del palmo è perpendicolare all'avambraccio (hint = dir lungo il braccio): polsi e gomiti sempre dritti e naturali!
-	var axis_r: Vector3=Vector3.UP if absf(dir_r.dot(Vector3.UP))<.85 else Vector3.BACK
-	var axis_l: Vector3=Vector3.UP if absf(dir_l.dot(Vector3.UP))<.85 else Vector3.BACK
-	var hr:=_arm("r",at_r,axis_r,Vector3(-.85,-.55,-.30),dir_r)
-	hr=_arm("r",at_r-hr*(palmi.r.at as Vector3),axis_r,Vector3(-.85,-.55,-.30),dir_r)
-	var hl:=_arm("l",at_l,axis_l,Vector3(.85,-.55,-.30),dir_l)
-	hl=_arm("l",at_l-hl*(palmi.l.at as Vector3),axis_l,Vector3(.85,-.55,-.30),dir_l)
-	var hold_w:=Basis.IDENTITY if mago else (Basis(Vector3.RIGHT,PI*.5)*Basis(Vector3.UP,.4))
-	if rig.weapons.has("r"):
-		rig.weapons.r.basis=hold_w
-		rig.weapons.r.position=palmi.r.at
-	if rig.weapons.has("l"):
-		rig.weapons.l.basis=hold_w
-		rig.weapons.l.position=palmi.l.at
-	grip_samples+=1

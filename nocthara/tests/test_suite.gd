@@ -90,6 +90,50 @@ func _run_all() -> void:
 	await get_tree().process_frame
 
 	var p: Duellante = run.player
+	var prima: Array = Profile.d.load.duplicate()
+	_assert(not hud.touch.btn.skill2.visible and not hud.touch.btn.skill3.visible, "Slot iniziali vuoti")
+	run._equip_new_skill("kat1")
+	run._equip_new_skill("kat2")
+	for i in 3:
+		var icon: SkillIcon = hud.touch.btn["skill%d" % (i + 1)]
+		var sid := "kat%d" % i
+		_assert(icon.visible and icon.id == sid and icon.ic.texture != null and icon.ic.texture == UI.tex("skills/" + sid), "Icona touch mancante " + sid)
+	Profile.d.load[1] = "kat4"
+	hud.refresh()
+	_assert(hud.touch.btn.skill2.id == "kat4" and hud.touch.btn.skill2.ic.texture == UI.tex("skills/kat4"), "Sostituzione slot 2")
+	Profile.d.load = prima
+	hud.refresh()
+	_assert(not hud.touch.btn.skill2.visible and hud.touch.btn.skill2.ic.texture == null, "Ripristino slot")
+	# Esercita anche il percorso WebGL nel processo headless, senza simulare la GPU.
+	var web_prima := Settings.web
+	var mobile_prima := Settings.mobile
+	Settings.web = true
+	Settings.mobile = true
+	for tipo in ["skeleton", "archer", "knight", "corrupted", "spider"]:
+		var corpo := Rig.make(tipo)
+		_assert(not corpo.meshes.is_empty(), "Corpo assente " + tipo)
+		for m in corpo.meshes:
+			_assert(m.mesh.get_surface_count() > 0 and m.custom_aabb.has_volume(), "Corpo web vuoto " + tipo)
+		corpo.free()
+	Settings.web = web_prima
+	Settings.mobile = mobile_prima
+	var riciclo := run.spawn("skeleton", p.global_position)
+	_assert(riciclo != null, "Nemico di prova non disponibile")
+	if riciclo:
+		run.enemies.erase(riciclo)
+		riciclo.rig.hide()
+		riciclo.rig.param("dissolve", 1.0)
+		run.release_enemy(riciclo, true)
+		var gruppo: Array = run.riserva["skeleton|"]
+		gruppo.erase(riciclo)
+		gruppo.push_front(riciclo)
+		var riuso := run.spawn("skeleton", p.global_position)
+		_assert(riuso == riciclo and riuso.rig.is_visible_in_tree(), "Riuso dello scheletro")
+		if riuso:
+			run.enemies.erase(riuso)
+			run.release_enemy(riuso, true)
+	print("2b) Slot touch, corpi Web e riuso nemico verificati")
+
 	# Posiziona alcuni nemici bersaglio vicini al giocatore nella stanza 0 per testare hit/sinergie/reazioni
 	var dummies: Array[Enemy] = []
 	for k in 4:
@@ -197,6 +241,17 @@ func _run_all() -> void:
 	get_tree().root.add_child(ms)
 	for disc_id in ["pugnali", "katana", "falce", "shuriken", "mago"]:
 		ms.call("preview_discipline", disc_id, 1)
+		var manichino: Rig = ms.get("rig")
+		manichino._process(1.0 / 60.0)
+		var postura = manichino.get_meta("lab_pose")
+		_assert(postura.stile == disc_id, "Posa errata " + disc_id)
+		if disc_id in ["katana", "falce"]:
+			_assert(postura.grip_samples > 0 and postura.grip_error < .002, "Presa a due mani " + disc_id)
+		for lato in manichino.weapons:
+			var attacco: BoneAttachment3D = manichino.weapons[lato].get_parent()
+			var osso: String = ("weapon_" if disc_id == "pugnali" else "hand_") + lato
+			_assert(attacco.bone_name == osso, "Attacco mano " + disc_id)
+	print("Giro del pugnale: ", ms.get("giro"))
 	for scr in [["menu", {}], ["spedizione_setup", {}], ["maestrie_living", {}], ["grimorio_living", {}], ["forgia_living", {"run": run}], ["pause", {}]]:
 		var sc: Screen = Game.open(scr[0], scr[1])
 		_assert(is_instance_valid(sc), "Schermata non aperta: " + scr[0])
